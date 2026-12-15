@@ -1,0 +1,67 @@
+name: Update S&P 100 Fundamentals Pipeline
+
+on:
+  schedule:
+    # Mon-Fri 23:00 UTC (18:00 EST / 19:00 EDT — after NYSE close & settlement)
+    - cron: "0 23 * * 1-5"
+    # Saturday 06:00 UTC — weekly full sync + full price refresh for dividend adj_close
+    - cron: "0 6 * * 6"
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "Pipeline mode"
+        required: true
+        default: "daily"
+        type: choice
+        options:
+          - daily
+          - full
+          - fast
+      full_refresh_prices:
+        description: "Re-download full 2020+ price history"
+        required: false
+        default: false
+        type: boolean
+
+concurrency:
+  group: sp100-neon-pipeline
+  cancel-in-progress: false
+
+jobs:
+  update-neon:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.14
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+          cache: "pip"
+
+      - name: Install pinned dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Run S&P 100 pipeline
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          SEC_USER_AGENT: ${{ secrets.SEC_USER_AGENT }}
+          FMP_API_KEY: ${{ secrets.FMP_API_KEY }}
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            ARGS="--mode ${{ inputs.mode }}"
+            if [ "${{ inputs.full_refresh_prices }}" = "true" ]; then
+              ARGS="$ARGS --full-refresh-prices"
+            fi
+          elif [ "${{ github.event.schedule }}" = "0 6 * * 6" ]; then
+            ARGS="--mode full --full-refresh-prices"
+          else
+            ARGS="--mode daily"
+          fi
+          echo "Running: python -m src.run_pipeline $ARGS"
+          python -m src.run_pipeline $ARGS
