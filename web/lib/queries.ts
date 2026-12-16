@@ -1,0 +1,389 @@
+import "server-only";
+import { cacheLife, cacheTag } from "next/cache";
+import { sql } from "@/lib/db";
+import type {
+  DailySeriesPoint,
+  FundamentalStatementRow,
+  MetricHistoryRow,
+  ScreenerPayload,
+  ScreenerRow,
+  SymbolBundle,
+} from "@/lib/types";
+
+function toNum(value: unknown): number | null {
+  if (value === null || value === undefined || value === "") return null;
+  const n = Number(value);
+  return Number.isFinite(n) ? n : null;
+}
+
+export async function getScreenerData(): Promise<ScreenerPayload> {
+  "use cache";
+  cacheLife("hours");
+  cacheTag("market-data");
+
+  const rawRows = await sql`
+    WITH patched AS (
+      SELECT DISTINCT symbol
+      FROM fundamentals
+      WHERE cardinality(patched_fields) > 0
+    )
+    SELECT
+      c.symbol,
+      COALESCE(c.company_name, c.symbol) AS company_name,
+      COALESCE(c.sector, 'Unknown') AS sector,
+      TO_CHAR(lr.calc_date, 'YYYY-MM-DD') AS calc_date,
+      TO_CHAR(lr.source_report_date, 'YYYY-MM-DD') AS source_report_date,
+      COALESCE(lr.basis, 'TTM') AS basis,
+      lr.price,
+      lr.market_cap,
+      lr.pe_ratio,
+      lr.pb_ratio,
+      lr.roe,
+      lr.ev_ebitda,
+      lr.ev_ebit,
+      lr.ev_revenue,
+      lr.p_fcf,
+      lr.fcf_yield,
+      lr.debt_to_equity,
+      fm.net_profit_margin,
+      fm.gross_margin,
+      fm.operating_margin,
+      fm.pretax_margin,
+      fm.sga_margin,
+      fm.rd_margin,
+      fm.roa,
+      fm.operating_roa,
+      fm.roe_avg,
+      fm.roce_common,
+      fm.roic_pretax,
+      fm.roic,
+      fm.roce,
+      fm.tax_burden,
+      fm.interest_burden,
+      fm.debt_to_assets,
+      fm.debt_to_capital,
+      fm.equity_ratio,
+      fm.financial_leverage,
+      fm.current_ratio,
+      fm.quick_ratio,
+      fm.cash_ratio,
+      fm.ocf_ratio,
+      fm.interest_coverage,
+      fm.asset_turnover,
+      fm.cash_turnover,
+      fm.receivables_turnover,
+      fm.dso,
+      fm.inventory_turnover,
+      fm.doh,
+      fm.working_capital_turnover,
+      fm.fixed_asset_turnover,
+      fm.bvps,
+      fm.fcf_ttm,
+      fm.fcff_ttm,
+      fm.fcf_margin,
+      fm.capex_to_ocf,
+      fm.dividend_payout_ratio,
+      fm.retention_rate,
+      fm.sustainable_growth_rate,
+      (pt.symbol IS NOT NULL) AS has_patched_fields
+    FROM companies c
+    CROSS JOIN LATERAL (
+      SELECT
+        fr.calc_date,
+        fr.source_report_date,
+        fr.basis,
+        fr.price,
+        fr.market_cap,
+        fr.pe_ratio,
+        fr.pb_ratio,
+        fr.roe,
+        fr.ev_ebitda,
+        fr.ev_ebit,
+        fr.ev_revenue,
+        fr.p_fcf,
+        fr.fcf_yield,
+        fr.debt_to_equity
+      FROM fundamental_ratios fr
+      WHERE fr.symbol = c.symbol
+      ORDER BY fr.calc_date DESC
+      LIMIT 1
+    ) lr
+    LEFT JOIN fundamental_metrics fm
+      ON fm.symbol = c.symbol
+     AND fm.report_date = lr.source_report_date
+    LEFT JOIN patched pt ON pt.symbol = c.symbol
+    ORDER BY lr.market_cap DESC NULLS LAST, c.symbol ASC;
+  `;
+
+  const rows: ScreenerRow[] = rawRows.map((r) => {
+    const sector = String(r.sector ?? "Unknown");
+    return {
+      symbol: String(r.symbol),
+      companyName: String(r.company_name ?? r.symbol),
+      sector,
+      isFinancial: sector.trim().toLowerCase() === "financials",
+      calcDate: String(r.calc_date),
+      sourceReportDate: String(r.source_report_date),
+      basis: r.basis === "FY" ? "FY" : "TTM",
+      price: toNum(r.price),
+      marketCap: toNum(r.market_cap),
+      peRatio: toNum(r.pe_ratio),
+      pbRatio: toNum(r.pb_ratio),
+      roe: toNum(r.roe),
+      evEbitda: toNum(r.ev_ebitda),
+      evEbit: toNum(r.ev_ebit),
+      evRevenue: toNum(r.ev_revenue),
+      pFcf: toNum(r.p_fcf),
+      fcfYield: toNum(r.fcf_yield),
+      debtToEquity: toNum(r.debt_to_equity),
+      netProfitMargin: toNum(r.net_profit_margin),
+      grossMargin: toNum(r.gross_margin),
+      operatingMargin: toNum(r.operating_margin),
+      pretaxMargin: toNum(r.pretax_margin),
+      sgaMargin: toNum(r.sga_margin),
+      rdMargin: toNum(r.rd_margin),
+      roa: toNum(r.roa),
+      operatingRoa: toNum(r.operating_roa),
+      roeAvg: toNum(r.roe_avg),
+      roceCommon: toNum(r.roce_common),
+      roicPretax: toNum(r.roic_pretax),
+      roic: toNum(r.roic),
+      roce: toNum(r.roce),
+      taxBurden: toNum(r.tax_burden),
+      interestBurden: toNum(r.interest_burden),
+      debtToAssets: toNum(r.debt_to_assets),
+      debtToCapital: toNum(r.debt_to_capital),
+      equityRatio: toNum(r.equity_ratio),
+      financialLeverage: toNum(r.financial_leverage),
+      currentRatio: toNum(r.current_ratio),
+      quickRatio: toNum(r.quick_ratio),
+      cashRatio: toNum(r.cash_ratio),
+      ocfRatio: toNum(r.ocf_ratio),
+      interestCoverage: toNum(r.interest_coverage),
+      assetTurnover: toNum(r.asset_turnover),
+      cashTurnover: toNum(r.cash_turnover),
+      receivablesTurnover: toNum(r.receivables_turnover),
+      dso: toNum(r.dso),
+      inventoryTurnover: toNum(r.inventory_turnover),
+      doh: toNum(r.doh),
+      workingCapitalTurnover: toNum(r.working_capital_turnover),
+      fixedAssetTurnover: toNum(r.fixed_asset_turnover),
+      bvps: toNum(r.bvps),
+      fcfTtm: toNum(r.fcf_ttm),
+      fcffTtm: toNum(r.fcff_ttm),
+      fcfMargin: toNum(r.fcf_margin),
+      capexToOcf: toNum(r.capex_to_ocf),
+      dividendPayoutRatio: toNum(r.dividend_payout_ratio),
+      retentionRate: toNum(r.retention_rate),
+      sustainableGrowthRate: toNum(r.sustainable_growth_rate),
+      hasPatchedFields: Boolean(r.has_patched_fields),
+    };
+  });
+
+  const sectors = Array.from(new Set(rows.map((r) => r.sector))).sort();
+  const latestCalcDate = rows.reduce<string | null>(
+    (max, r) => (max === null || r.calcDate > max ? r.calcDate : max),
+    null
+  );
+
+  return {
+    rows,
+    sectors,
+    latestCalcDate,
+    fetchedAt: new Date().toISOString(),
+  };
+}
+
+export async function getSymbolBundle(rawSymbol: string): Promise<SymbolBundle | null> {
+  "use cache";
+  const sym = rawSymbol.trim().toUpperCase();
+  cacheLife("hours");
+  cacheTag("market-data", `symbol-${sym}`);
+
+  const compRows = await sql`
+    SELECT symbol, COALESCE(company_name, symbol) AS company_name, COALESCE(sector, 'Unknown') AS sector, cik
+    FROM companies
+    WHERE symbol = ${sym}
+    LIMIT 1;
+  `;
+
+  if (compRows.length === 0) {
+    return null;
+  }
+
+  const c = compRows[0];
+  const sector = String(c.sector ?? "Unknown");
+
+  const [dailyRaw, fundRaw, metricRaw] = await Promise.all([
+    sql`
+      SELECT
+        TO_CHAR(p.date, 'YYYY-MM-DD') AS date,
+        p.open, p.high, p.low, p.close, p.adj_close, p.volume,
+        fr.market_cap, fr.pe_ratio, fr.pb_ratio, fr.roe,
+        fr.ev_ebitda, fr.ev_ebit, fr.ev_revenue, fr.p_fcf, fr.fcf_yield,
+        fr.debt_to_equity,
+        TO_CHAR(fr.source_report_date, 'YYYY-MM-DD') AS source_report_date,
+        fr.basis
+      FROM prices p
+      LEFT JOIN fundamental_ratios fr
+        ON fr.symbol = p.symbol AND fr.calc_date = p.date
+      WHERE p.symbol = ${sym}
+      ORDER BY p.date ASC;
+    `,
+    sql`
+      SELECT
+        TO_CHAR(report_date, 'YYYY-MM-DD') AS report_date,
+        TO_CHAR(filing_date, 'YYYY-MM-DD') AS filing_date,
+        period,
+        revenue, cost_of_revenue, gross_profit, operating_income,
+        pretax_income, income_tax_expense, interest_expense,
+        depreciation_amortization, sga_expense, rd_expense,
+        net_income, ebitda, eps, weighted_avg_shares,
+        total_assets, current_assets, total_liabilities, current_liabilities,
+        shareholders_equity, total_debt, cash_and_equivalents,
+        short_term_investments, accounts_receivable, inventory, net_ppe,
+        operating_cash_flow, capital_expenditure,
+        common_dividends, preferred_dividends, patched_fields
+      FROM fundamentals
+      WHERE symbol = ${sym}
+      ORDER BY report_date DESC, period ASC;
+    `,
+    sql`
+      SELECT
+        TO_CHAR(report_date, 'YYYY-MM-DD') AS report_date,
+        TO_CHAR(filing_date, 'YYYY-MM-DD') AS filing_date,
+        period, basis,
+        net_profit_margin, gross_margin, operating_margin, pretax_margin, sga_margin, rd_margin,
+        roa, operating_roa, roe_avg, roce_common, roic_pretax, roic, roce,
+        tax_burden, interest_burden,
+        debt_to_assets, debt_to_capital, equity_ratio, financial_leverage,
+        current_ratio, quick_ratio, cash_ratio, ocf_ratio, interest_coverage,
+        asset_turnover, cash_turnover, receivables_turnover, dso,
+        inventory_turnover, doh, working_capital_turnover, fixed_asset_turnover,
+        bvps, fcf_ttm, fcff_ttm, fcf_margin, capex_to_ocf,
+        dividend_payout_ratio, retention_rate, sustainable_growth_rate
+      FROM fundamental_metrics
+      WHERE symbol = ${sym}
+      ORDER BY report_date DESC;
+    `,
+  ]);
+
+  const dailySeries: DailySeriesPoint[] = dailyRaw.map((r) => ({
+    date: String(r.date),
+    open: toNum(r.open),
+    high: toNum(r.high),
+    low: toNum(r.low),
+    close: toNum(r.close),
+    adjClose: toNum(r.adj_close),
+    volume: toNum(r.volume),
+    marketCap: toNum(r.market_cap),
+    peRatio: toNum(r.pe_ratio),
+    pbRatio: toNum(r.pb_ratio),
+    roe: toNum(r.roe),
+    evEbitda: toNum(r.ev_ebitda),
+    evEbit: toNum(r.ev_ebit),
+    evRevenue: toNum(r.ev_revenue),
+    pFcf: toNum(r.p_fcf),
+    fcfYield: toNum(r.fcf_yield),
+    debtToEquity: toNum(r.debt_to_equity),
+    sourceReportDate: r.source_report_date ? String(r.source_report_date) : null,
+    basis: r.basis === "FY" ? "FY" : r.basis === "TTM" ? "TTM" : null,
+  }));
+
+  const fundamentals: FundamentalStatementRow[] = fundRaw.map((r) => ({
+    reportDate: String(r.report_date),
+    filingDate: r.filing_date ? String(r.filing_date) : null,
+    period: String(r.period),
+    revenue: toNum(r.revenue),
+    costOfRevenue: toNum(r.cost_of_revenue),
+    grossProfit: toNum(r.gross_profit),
+    operatingIncome: toNum(r.operating_income),
+    pretaxIncome: toNum(r.pretax_income),
+    incomeTaxExpense: toNum(r.income_tax_expense),
+    interestExpense: toNum(r.interest_expense),
+    depreciationAmortization: toNum(r.depreciation_amortization),
+    sgaExpense: toNum(r.sga_expense),
+    rdExpense: toNum(r.rd_expense),
+    netIncome: toNum(r.net_income),
+    ebitda: toNum(r.ebitda),
+    eps: toNum(r.eps),
+    weightedAvgShares: toNum(r.weighted_avg_shares),
+    totalAssets: toNum(r.total_assets),
+    currentAssets: toNum(r.current_assets),
+    totalLiabilities: toNum(r.total_liabilities),
+    currentLiabilities: toNum(r.current_liabilities),
+    shareholdersEquity: toNum(r.shareholders_equity),
+    totalDebt: toNum(r.total_debt),
+    cashAndEquivalents: toNum(r.cash_and_equivalents),
+    shortTermInvestments: toNum(r.short_term_investments),
+    accountsReceivable: toNum(r.accounts_receivable),
+    inventory: toNum(r.inventory),
+    netPpe: toNum(r.net_ppe),
+    operatingCashFlow: toNum(r.operating_cash_flow),
+    capitalExpenditure: toNum(r.capital_expenditure),
+    commonDividends: toNum(r.common_dividends),
+    preferredDividends: toNum(r.preferred_dividends),
+    patchedFields: Array.isArray(r.patched_fields) ? r.patched_fields.map(String) : [],
+  }));
+
+  const metrics: MetricHistoryRow[] = metricRaw.map((r) => ({
+    reportDate: String(r.report_date),
+    filingDate: String(r.filing_date),
+    period: String(r.period),
+    basis: r.basis === "FY" ? "FY" : "TTM",
+    netProfitMargin: toNum(r.net_profit_margin),
+    grossMargin: toNum(r.gross_margin),
+    operatingMargin: toNum(r.operating_margin),
+    pretaxMargin: toNum(r.pretax_margin),
+    sgaMargin: toNum(r.sga_margin),
+    rdMargin: toNum(r.rd_margin),
+    roa: toNum(r.roa),
+    operatingRoa: toNum(r.operating_roa),
+    roeAvg: toNum(r.roe_avg),
+    roceCommon: toNum(r.roce_common),
+    roicPretax: toNum(r.roic_pretax),
+    roic: toNum(r.roic),
+    roce: toNum(r.roce),
+    taxBurden: toNum(r.tax_burden),
+    interestBurden: toNum(r.interest_burden),
+    debtToAssets: toNum(r.debt_to_assets),
+    debtToCapital: toNum(r.debt_to_capital),
+    equityRatio: toNum(r.equity_ratio),
+    financialLeverage: toNum(r.financial_leverage),
+    currentRatio: toNum(r.current_ratio),
+    quickRatio: toNum(r.quick_ratio),
+    cashRatio: toNum(r.cash_ratio),
+    ocfRatio: toNum(r.ocf_ratio),
+    interestCoverage: toNum(r.interest_coverage),
+    assetTurnover: toNum(r.asset_turnover),
+    cashTurnover: toNum(r.cash_turnover),
+    receivablesTurnover: toNum(r.receivables_turnover),
+    dso: toNum(r.dso),
+    inventoryTurnover: toNum(r.inventory_turnover),
+    doh: toNum(r.doh),
+    workingCapitalTurnover: toNum(r.working_capital_turnover),
+    fixedAssetTurnover: toNum(r.fixed_asset_turnover),
+    bvps: toNum(r.bvps),
+    fcfTtm: toNum(r.fcf_ttm),
+    fcffTtm: toNum(r.fcff_ttm),
+    fcfMargin: toNum(r.fcf_margin),
+    capexToOcf: toNum(r.capex_to_ocf),
+    dividendPayoutRatio: toNum(r.dividend_payout_ratio),
+    retentionRate: toNum(r.retention_rate),
+    sustainableGrowthRate: toNum(r.sustainable_growth_rate),
+  }));
+
+  return {
+    company: {
+      symbol: String(c.symbol),
+      companyName: String(c.company_name),
+      sector,
+      cik: c.cik ? String(c.cik) : null,
+      isFinancial: sector.trim().toLowerCase() === "financials",
+    },
+    dailySeries,
+    fundamentals,
+    metrics,
+    fetchedAt: new Date().toISOString(),
+  };
+}

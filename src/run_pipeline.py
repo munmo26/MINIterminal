@@ -60,6 +60,7 @@ def main():
             fb_cmd.append("--force")
         steps.append(("Fetch SEC Fundamentals", sec_cmd))
         steps.append(("Apply Fallback Patches (V, GM, BRK-B)", fb_cmd))
+        steps.append(("Calculate Accounting Metrics (PIT/TTM)", [py, "-m", "src.calculate_metrics", "--sp100"]))
 
     ratio_cmd = [py, "-m", "src.calculate_ratios", "--sp100"]
     if args.mode == "full":

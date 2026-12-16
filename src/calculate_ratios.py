@@ -111,13 +111,17 @@ def load_fundamentals_bulk(conn, symbols: list[str]) -> tuple[dict[str, list[dic
                 report_date,
                 filing_date,
                 period,
+                revenue,
+                operating_income,
                 net_income,
                 ebitda,
                 weighted_avg_shares,
                 total_assets,
                 shareholders_equity,
                 total_debt,
-                cash_and_equivalents
+                cash_and_equivalents,
+                operating_cash_flow,
+                capital_expenditure
             FROM fundamentals
             WHERE symbol = ANY(:syms)
             ORDER BY symbol ASC, report_date ASC, period ASC;
@@ -143,6 +147,8 @@ def load_fundamentals_bulk(conn, symbols: list[str]) -> tuple[dict[str, list[dic
                 "report_date": r["report_date"],
                 "effective_date": eff_dt,
                 "period": str(r["period"]).strip().upper(),
+                "revenue": clean_float(r["revenue"]),
+                "operating_income": clean_float(r["operating_income"]),
                 "net_income": clean_float(r["net_income"]),
                 "ebitda": clean_float(r["ebitda"]),
                 "weighted_avg_shares": clean_float(r["weighted_avg_shares"]),
@@ -150,6 +156,8 @@ def load_fundamentals_bulk(conn, symbols: list[str]) -> tuple[dict[str, list[dic
                 "shareholders_equity": clean_float(r["shareholders_equity"]),
                 "total_debt": clean_float(r["total_debt"]),
                 "cash_and_equivalents": clean_float(r["cash_and_equivalents"]),
+                "operating_cash_flow": clean_float(r["operating_cash_flow"]),
+                "capital_expenditure": clean_float(r["capital_expenditure"]),
             }
         )
     return by_sym, null_fd_counts
@@ -296,6 +304,40 @@ def build_point_in_time_snapshots(fund_rows: list[dict]) -> pd.DataFrame:
             else:
                 ebitda = None
 
+            ebit_list = [r["operating_income"] for r in last4]
+            if all(v is not None for v in ebit_list):
+                operating_income = sum(ebit_list)
+            elif same_fy is not None:
+                operating_income = same_fy["operating_income"]
+            else:
+                operating_income = None
+
+            rev_list = [r["revenue"] for r in last4]
+            if all(v is not None for v in rev_list):
+                revenue = sum(rev_list)
+            elif same_fy is not None:
+                revenue = same_fy["revenue"]
+            else:
+                revenue = None
+
+            ocf_list = [r["operating_cash_flow"] for r in last4]
+            if all(v is not None for v in ocf_list):
+                ocf = sum(ocf_list)
+            elif same_fy is not None:
+                ocf = same_fy["operating_cash_flow"]
+            else:
+                ocf = None
+
+            capex_list = [r["capital_expenditure"] for r in last4]
+            if all(v is not None for v in capex_list):
+                capex = sum(capex_list)
+            elif same_fy is not None:
+                capex = same_fy["capital_expenditure"]
+            else:
+                capex = None
+
+            fcf = clean_float(ocf - abs(capex)) if (ocf is not None and capex is not None) else None
+
             def pick_bs(field: str):
                 val = latest_q.get(field)
                 if val is None and same_fy is not None:
@@ -320,8 +362,11 @@ def build_point_in_time_snapshots(fund_rows: list[dict]) -> pd.DataFrame:
                     "effective_date": eff_dt,
                     "source_report_date": latest_q["report_date"],
                     "basis": "TTM",
+                    "revenue": revenue,
                     "net_income": net_income,
+                    "operating_income": operating_income,
                     "ebitda": ebitda,
+                    "fcf": fcf,
                     "weighted_avg_shares": shares,
                     "shareholders_equity": equity,
                     "total_debt": debt,
@@ -346,8 +391,15 @@ def build_point_in_time_snapshots(fund_rows: list[dict]) -> pd.DataFrame:
                     "effective_date": eff_dt,
                     "source_report_date": latest_fy["report_date"],
                     "basis": "FY",
+                    "revenue": latest_fy["revenue"],
                     "net_income": latest_fy["net_income"],
+                    "operating_income": latest_fy["operating_income"],
                     "ebitda": latest_fy["ebitda"],
+                    "fcf": (
+                        clean_float(latest_fy["operating_cash_flow"] - abs(latest_fy["capital_expenditure"]))
+                        if (latest_fy["operating_cash_flow"] is not None and latest_fy["capital_expenditure"] is not None)
+                        else None
+                    ),
                     "weighted_avg_shares": shares,
                     "shareholders_equity": equity,
                     "total_debt": debt,
@@ -396,8 +448,11 @@ def compute_ratios_for_symbol(
     for row in merged.itertuples(index=False):
         price = clean_float(row.close)
         shares = clean_float(row.weighted_avg_shares)
+        revenue = clean_float(row.revenue)
         net_income = clean_float(row.net_income)
+        operating_income = clean_float(row.operating_income)
         ebitda = clean_float(row.ebitda)
+        fcf = clean_float(row.fcf)
         equity = clean_float(row.shareholders_equity)
         debt = clean_float(row.total_debt)
         cash = clean_float(row.cash_and_equivalents)
@@ -412,12 +467,20 @@ def compute_ratios_for_symbol(
 
         if is_financial:
             ev_ebitda = None
+            ev_ebit = None
+            ev_revenue = None
+            p_fcf = None
+            fcf_yield = None
             debt_to_equity = None
         else:
             ev = None
             if market_cap is not None and debt is not None and cash is not None:
                 ev = clean_float(market_cap + debt - cash)
             ev_ebitda = safe_div(ev, ebitda, require_positive_num=True, require_positive_den=True)
+            ev_ebit = safe_div(ev, operating_income, require_positive_num=True, require_positive_den=True)
+            ev_revenue = safe_div(ev, revenue, require_positive_num=True, require_positive_den=True)
+            p_fcf = safe_div(market_cap, fcf, require_positive_num=True, require_positive_den=True)
+            fcf_yield = safe_div(fcf, market_cap, require_positive_num=False, require_positive_den=True)
             debt_to_equity = safe_div(debt, equity, require_positive_num=False, require_positive_den=True)
 
         results.append(
@@ -430,6 +493,10 @@ def compute_ratios_for_symbol(
                 "pb_ratio": pb_ratio,
                 "roe": roe,
                 "ev_ebitda": ev_ebitda,
+                "ev_ebit": ev_ebit,
+                "ev_revenue": ev_revenue,
+                "p_fcf": p_fcf,
+                "fcf_yield": fcf_yield,
                 "debt_to_equity": debt_to_equity,
                 "source_report_date": row.source_report_date,
                 "basis": row.basis,
@@ -447,6 +514,7 @@ def upsert_ratios_incremental(conn, rows: list[dict]):
         INSERT INTO fundamental_ratios (
             symbol, calc_date, price, market_cap,
             pe_ratio, pb_ratio, roe, ev_ebitda,
+            ev_ebit, ev_revenue, p_fcf, fcf_yield,
             debt_to_equity, source_report_date, basis, updated_at
         )
         VALUES %s
@@ -457,6 +525,10 @@ def upsert_ratios_incremental(conn, rows: list[dict]):
             pb_ratio = EXCLUDED.pb_ratio,
             roe = EXCLUDED.roe,
             ev_ebitda = EXCLUDED.ev_ebitda,
+            ev_ebit = EXCLUDED.ev_ebit,
+            ev_revenue = EXCLUDED.ev_revenue,
+            p_fcf = EXCLUDED.p_fcf,
+            fcf_yield = EXCLUDED.fcf_yield,
             debt_to_equity = EXCLUDED.debt_to_equity,
             source_report_date = EXCLUDED.source_report_date,
             basis = EXCLUDED.basis,
@@ -472,6 +544,10 @@ def upsert_ratios_incremental(conn, rows: list[dict]):
             r["pb_ratio"],
             r["roe"],
             r["ev_ebitda"],
+            r["ev_ebit"],
+            r["ev_revenue"],
+            r["p_fcf"],
+            r["fcf_yield"],
             r["debt_to_equity"],
             r["source_report_date"],
             r["basis"],
@@ -479,7 +555,7 @@ def upsert_ratios_incremental(conn, rows: list[dict]):
         for r in rows
     ]
 
-    template = "(%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, NOW())"
+    template = "(%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, NOW())"
     raw_cur = conn.connection.driver_connection.cursor()
     try:
         execute_values(raw_cur, sql, values, template=template, page_size=2000)
@@ -508,6 +584,10 @@ def replace_symbols_ratios_copy(conn, symbols_batch: list[str], rows: list[dict]
                 "" if r["pb_ratio"] is None else repr(r["pb_ratio"]),
                 "" if r["roe"] is None else repr(r["roe"]),
                 "" if r["ev_ebitda"] is None else repr(r["ev_ebitda"]),
+                "" if r["ev_ebit"] is None else repr(r["ev_ebit"]),
+                "" if r["ev_revenue"] is None else repr(r["ev_revenue"]),
+                "" if r["p_fcf"] is None else repr(r["p_fcf"]),
+                "" if r["fcf_yield"] is None else repr(r["fcf_yield"]),
                 "" if r["debt_to_equity"] is None else repr(r["debt_to_equity"]),
                 r["source_report_date"].isoformat(),
                 r["basis"],
@@ -522,6 +602,7 @@ def replace_symbols_ratios_copy(conn, symbols_batch: list[str], rows: list[dict]
             COPY fundamental_ratios (
                 symbol, calc_date, price, market_cap,
                 pe_ratio, pb_ratio, roe, ev_ebitda,
+                ev_ebit, ev_revenue, p_fcf, fcf_yield,
                 debt_to_equity, source_report_date, basis
             )
             FROM STDIN WITH (FORMAT CSV, NULL '');

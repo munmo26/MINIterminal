@@ -5,3 +5,6 @@ __pycache__/
 *.pyc
 audit_reports/
 .pytest_cache/
+web/.env.local
+web/.next/
+web/node_modules/

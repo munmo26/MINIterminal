@@ -143,7 +143,53 @@ DURATION_TAGS = {
         [
             "PaymentsToAcquirePropertyPlantAndEquipment",
             "PaymentsToAcquireProductiveAssets",
-            "CapitalExpendituresIncurredButNotYetPaid",
+            "PaymentsToAcquireOtherPropertyPlantAndEquipment",
+            "PaymentsToAcquireOtherProductiveAssets",
+        ],
+        "USD",
+    ),
+    "cost_of_revenue": (
+        [
+            "CostOfGoodsAndServicesSold",
+            "CostOfRevenue",
+            "CostOfGoodsAndServiceExcludingDepreciationDepletionAndAmortization",
+            "CostOfGoodsSold",
+        ],
+        "USD",
+    ),
+    "gross_profit": (["GrossProfit"], "USD"),
+    "income_tax_expense": (["IncomeTaxExpenseBenefit"], "USD"),
+    "sga_expense": (
+        [
+            "SellingGeneralAndAdministrativeExpense",
+            "GeneralAndAdministrativeExpense",
+            "SellingAndMarketingExpense",
+        ],
+        "USD",
+    ),
+    "rd_expense": (
+        [
+            "ResearchAndDevelopmentExpense",
+            "ResearchAndDevelopmentExpenseExcludingAcquiredInProcessCost",
+        ],
+        "USD",
+    ),
+    "common_dividends": (
+        [
+            "PaymentsOfDividendsCommonStock",
+            "PaymentsOfDividends",
+            "PaymentsOfOrdinaryDividends",
+            "DividendsCommonStockCash",
+            "DividendsCommonStock",
+        ],
+        "USD",
+    ),
+    "preferred_dividends": (
+        [
+            "DividendsPreferredStock",
+            "PreferredStockDividendsIncomeStatementImpact",
+            "DividendsPreferredStockCash",
+            "PaymentsOfDividendsPreferredStockAndPreferenceStock",
         ],
         "USD",
     ),
@@ -184,6 +230,34 @@ INSTANT_TAGS = {
     "fin_lease_total": (["FinanceLeaseLiability", "CapitalLeaseObligations"], "USD"),
     "fin_lease_current": (["FinanceLeaseLiabilityCurrent", "CapitalLeaseObligationsCurrent"], "USD"),
     "fin_lease_noncurrent": (["FinanceLeaseLiabilityNoncurrent", "CapitalLeaseObligationsNoncurrent"], "USD"),
+    "current_assets": (["AssetsCurrent"], "USD"),
+    "current_liabilities": (["LiabilitiesCurrent"], "USD"),
+    "short_term_investments": (
+        [
+            "ShortTermInvestments",
+            "MarketableSecuritiesCurrent",
+            "AvailableForSaleSecuritiesDebtSecuritiesCurrent",
+            "OtherShortTermInvestments",
+        ],
+        "USD",
+    ),
+    "accounts_receivable": (
+        [
+            "AccountsReceivableNetCurrent",
+            "ReceivablesNetCurrent",
+            "AccountsNotesAndLoansReceivableNetCurrent",
+            "AccountsReceivableNet",
+        ],
+        "USD",
+    ),
+    "inventory": (["InventoryNet", "Inventories"], "USD"),
+    "net_ppe": (
+        [
+            "PropertyPlantAndEquipmentNet",
+            "PropertyPlantAndEquipmentAndFinanceLeaseRightOfUseAssetAfterAccumulatedDepreciationAndAmortization",
+        ],
+        "USD",
+    ),
 }
 
 CORE_FILING_TAGS = [
@@ -1226,24 +1300,37 @@ def parse_sec_fundamentals(
 
         return {
             "total_assets": assets,
+            "current_assets": inst["current_assets"].get(dt),
             "total_liabilities": liab,
+            "current_liabilities": inst["current_liabilities"].get(dt),
             "shareholders_equity": equity,
             "total_debt": total_debt,
             "cash_and_equivalents": inst["cash_and_equivalents"].get(dt),
+            "short_term_investments": inst["short_term_investments"].get(dt),
+            "accounts_receivable": inst["accounts_receivable"].get(dt),
+            "inventory": inst["inventory"].get(dt),
+            "net_ppe": inst["net_ppe"].get(dt),
         }
 
     additive_metrics = [
         "revenue",
+        "cost_of_revenue",
+        "gross_profit",
         "net_income",
         "operating_income",
         "pretax_income",
+        "income_tax_expense",
         "interest_expense",
         "da_combined",
         "depreciation",
         "amortization",
         "depletion",
+        "sga_expense",
+        "rd_expense",
         "operating_cash_flow",
         "capex",
+        "common_dividends",
+        "preferred_dividends",
     ]
 
     records: dict[tuple[date, str], dict] = {}
@@ -1311,7 +1398,11 @@ def parse_sec_fundamentals(
                 return
 
             if is_financial:
+                ebit = None
+                da_val = None
                 ebitda = None
+                cost_of_rev = None
+                gross_profit = None
             else:
                 da_val = fv["da_combined"]
                 if da_val is None:
@@ -1325,6 +1416,13 @@ def parse_sec_fundamentals(
                     ebit = fv["pretax_income"] + add_int
 
                 ebitda = (ebit + da_val) if (ebit is not None and da_val is not None) else None
+
+                cost_of_rev = fv["cost_of_revenue"]
+                gross_profit = fv["gross_profit"]
+                if gross_profit is None and fv["revenue"] is not None and cost_of_rev is not None:
+                    gross_profit = fv["revenue"] - cost_of_rev
+                elif cost_of_rev is None and fv["revenue"] is not None and gross_profit is not None:
+                    cost_of_rev = fv["revenue"] - gross_profit
 
             capex_raw = fv["capex"]
             capex = -abs(capex_raw) if capex_raw is not None else None
@@ -1376,17 +1474,34 @@ def parse_sec_fundamentals(
                 "filing_date": filing_dt,
                 "period": period,
                 "revenue": fv["revenue"],
+                "cost_of_revenue": cost_of_rev,
+                "gross_profit": gross_profit,
+                "operating_income": ebit,
+                "pretax_income": fv["pretax_income"],
+                "income_tax_expense": fv["income_tax_expense"],
+                "interest_expense": fv["interest_expense"],
+                "depreciation_amortization": da_val,
+                "sga_expense": None if is_financial else fv["sga_expense"],
+                "rd_expense": None if is_financial else fv["rd_expense"],
                 "net_income": fv["net_income"],
                 "ebitda": ebitda,
                 "eps": eps,
                 "weighted_avg_shares": shares,
                 "total_assets": bal["total_assets"],
+                "current_assets": None if is_financial else bal["current_assets"],
                 "total_liabilities": bal["total_liabilities"],
+                "current_liabilities": None if is_financial else bal["current_liabilities"],
                 "shareholders_equity": bal["shareholders_equity"],
                 "total_debt": bal["total_debt"],
                 "cash_and_equivalents": bal["cash_and_equivalents"],
+                "short_term_investments": None if is_financial else bal["short_term_investments"],
+                "accounts_receivable": None if is_financial else bal["accounts_receivable"],
+                "inventory": None if is_financial else bal["inventory"],
+                "net_ppe": bal["net_ppe"],
                 "operating_cash_flow": fv["operating_cash_flow"],
                 "capital_expenditure": capex,
+                "common_dividends": fv["common_dividends"],
+                "preferred_dividends": fv["preferred_dividends"],
             }
 
         if q1_dt:
@@ -1428,78 +1543,46 @@ def upsert_fundamentals(conn, rows: list[dict]) -> int:
     if not rows:
         return 0
 
-    sql = """
-        INSERT INTO fundamentals (
-            symbol, report_date, filing_date, period,
-            revenue, net_income, ebitda, eps, weighted_avg_shares,
-            total_assets, total_liabilities, shareholders_equity,
-            total_debt, cash_and_equivalents,
-            operating_cash_flow, capital_expenditure, updated_at
-        )
+    all_cols = [
+        "symbol", "report_date", "filing_date", "period",
+        "revenue", "cost_of_revenue", "gross_profit", "operating_income",
+        "pretax_income", "income_tax_expense", "interest_expense",
+        "depreciation_amortization", "sga_expense", "rd_expense",
+        "net_income", "ebitda", "eps", "weighted_avg_shares",
+        "total_assets", "current_assets", "total_liabilities", "current_liabilities",
+        "shareholders_equity", "total_debt", "cash_and_equivalents",
+        "short_term_investments", "accounts_receivable", "inventory", "net_ppe",
+        "operating_cash_flow", "capital_expenditure",
+        "common_dividends", "preferred_dividends",
+    ]
+    protected = {"eps", "weighted_avg_shares", "total_debt"}
+    update_cols = [c for c in all_cols if c not in ("symbol", "report_date", "period")]
+
+    set_clauses = []
+    where_clauses = []
+    for col in update_cols:
+        if col in protected:
+            set_clauses.append(
+                f"{col} = CASE WHEN '{col}' = ANY(fundamentals.patched_fields) THEN fundamentals.{col} ELSE EXCLUDED.{col} END"
+            )
+            where_clauses.append(
+                f"(NOT ('{col}' = ANY(fundamentals.patched_fields)) AND fundamentals.{col} IS DISTINCT FROM EXCLUDED.{col})"
+            )
+        else:
+            set_clauses.append(f"{col} = EXCLUDED.{col}")
+            where_clauses.append(f"fundamentals.{col} IS DISTINCT FROM EXCLUDED.{col}")
+
+    sql = f"""
+        INSERT INTO fundamentals ({", ".join(all_cols)}, updated_at)
         VALUES %s
         ON CONFLICT (symbol, report_date, period) DO UPDATE SET
-            filing_date = EXCLUDED.filing_date,
-            revenue = EXCLUDED.revenue,
-            net_income = EXCLUDED.net_income,
-            ebitda = EXCLUDED.ebitda,
-            eps = CASE
-                WHEN 'eps' = ANY(fundamentals.patched_fields) THEN fundamentals.eps
-                ELSE EXCLUDED.eps
-            END,
-            weighted_avg_shares = CASE
-                WHEN 'weighted_avg_shares' = ANY(fundamentals.patched_fields) THEN fundamentals.weighted_avg_shares
-                ELSE EXCLUDED.weighted_avg_shares
-            END,
-            total_assets = EXCLUDED.total_assets,
-            total_liabilities = EXCLUDED.total_liabilities,
-            shareholders_equity = EXCLUDED.shareholders_equity,
-            total_debt = CASE
-                WHEN 'total_debt' = ANY(fundamentals.patched_fields) THEN fundamentals.total_debt
-                ELSE EXCLUDED.total_debt
-            END,
-            cash_and_equivalents = EXCLUDED.cash_and_equivalents,
-            operating_cash_flow = EXCLUDED.operating_cash_flow,
-            capital_expenditure = EXCLUDED.capital_expenditure,
+            {", ".join(set_clauses)},
             updated_at = NOW()
-        WHERE
-            fundamentals.filing_date IS DISTINCT FROM EXCLUDED.filing_date
-            OR fundamentals.revenue IS DISTINCT FROM EXCLUDED.revenue
-            OR fundamentals.net_income IS DISTINCT FROM EXCLUDED.net_income
-            OR fundamentals.ebitda IS DISTINCT FROM EXCLUDED.ebitda
-            OR (NOT ('eps' = ANY(fundamentals.patched_fields)) AND fundamentals.eps IS DISTINCT FROM EXCLUDED.eps)
-            OR (NOT ('weighted_avg_shares' = ANY(fundamentals.patched_fields)) AND fundamentals.weighted_avg_shares IS DISTINCT FROM EXCLUDED.weighted_avg_shares)
-            OR fundamentals.total_assets IS DISTINCT FROM EXCLUDED.total_assets
-            OR fundamentals.total_liabilities IS DISTINCT FROM EXCLUDED.total_liabilities
-            OR fundamentals.shareholders_equity IS DISTINCT FROM EXCLUDED.shareholders_equity
-            OR (NOT ('total_debt' = ANY(fundamentals.patched_fields)) AND fundamentals.total_debt IS DISTINCT FROM EXCLUDED.total_debt)
-            OR fundamentals.cash_and_equivalents IS DISTINCT FROM EXCLUDED.cash_and_equivalents
-            OR fundamentals.operating_cash_flow IS DISTINCT FROM EXCLUDED.operating_cash_flow
-            OR fundamentals.capital_expenditure IS DISTINCT FROM EXCLUDED.capital_expenditure
+        WHERE {" OR ".join(where_clauses)}
         RETURNING 1;
     """
-    values = [
-        (
-            r["symbol"],
-            r["report_date"],
-            r["filing_date"],
-            r["period"],
-            r["revenue"],
-            r["net_income"],
-            r["ebitda"],
-            r["eps"],
-            r["weighted_avg_shares"],
-            r["total_assets"],
-            r["total_liabilities"],
-            r["shareholders_equity"],
-            r["total_debt"],
-            r["cash_and_equivalents"],
-            r["operating_cash_flow"],
-            r["capital_expenditure"],
-        )
-        for r in rows
-    ]
-
-    template = "(%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, NOW())"
+    values = [tuple(r.get(col) for col in all_cols) for r in rows]
+    template = "(" + ", ".join(["%s"] * len(all_cols)) + ", NOW())"
     raw_cur = conn.connection.driver_connection.cursor()
     try:
         changed = execute_values(raw_cur, sql, values, template=template, page_size=500, fetch=True)

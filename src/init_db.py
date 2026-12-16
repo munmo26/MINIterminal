@@ -38,17 +38,34 @@ def init_db():
             filing_date DATE,
             period VARCHAR(10) NOT NULL,
             revenue DOUBLE PRECISION,
+            cost_of_revenue DOUBLE PRECISION,
+            gross_profit DOUBLE PRECISION,
+            operating_income DOUBLE PRECISION,
+            pretax_income DOUBLE PRECISION,
+            income_tax_expense DOUBLE PRECISION,
+            interest_expense DOUBLE PRECISION,
+            depreciation_amortization DOUBLE PRECISION,
+            sga_expense DOUBLE PRECISION,
+            rd_expense DOUBLE PRECISION,
             net_income DOUBLE PRECISION,
             ebitda DOUBLE PRECISION,
             eps DOUBLE PRECISION,
             weighted_avg_shares DOUBLE PRECISION,
             total_assets DOUBLE PRECISION,
+            current_assets DOUBLE PRECISION,
             total_liabilities DOUBLE PRECISION,
+            current_liabilities DOUBLE PRECISION,
             shareholders_equity DOUBLE PRECISION,
             total_debt DOUBLE PRECISION,
             cash_and_equivalents DOUBLE PRECISION,
+            short_term_investments DOUBLE PRECISION,
+            accounts_receivable DOUBLE PRECISION,
+            inventory DOUBLE PRECISION,
+            net_ppe DOUBLE PRECISION,
             operating_cash_flow DOUBLE PRECISION,
             capital_expenditure DOUBLE PRECISION,
+            common_dividends DOUBLE PRECISION,
+            preferred_dividends DOUBLE PRECISION,
             patched_fields TEXT[] NOT NULL DEFAULT '{}',
             updated_at TIMESTAMPTZ DEFAULT NOW(),
             PRIMARY KEY (symbol, report_date, period)
@@ -64,6 +81,10 @@ def init_db():
             pb_ratio DOUBLE PRECISION,
             roe DOUBLE PRECISION,
             ev_ebitda DOUBLE PRECISION,
+            ev_ebit DOUBLE PRECISION,
+            ev_revenue DOUBLE PRECISION,
+            p_fcf DOUBLE PRECISION,
+            fcf_yield DOUBLE PRECISION,
             debt_to_equity DOUBLE PRECISION,
             source_report_date DATE,
             basis VARCHAR(5),
@@ -71,10 +92,109 @@ def init_db():
             PRIMARY KEY (symbol, calc_date)
         );
         """,
+        """
+        CREATE TABLE IF NOT EXISTS fundamental_metrics (
+            symbol VARCHAR(10) NOT NULL REFERENCES companies(symbol) ON UPDATE CASCADE,
+            report_date DATE NOT NULL,
+            filing_date DATE NOT NULL,
+            period VARCHAR(5) NOT NULL CHECK (period IN ('FY', 'Q1', 'Q2', 'Q3', 'Q4')),
+            basis VARCHAR(5) NOT NULL CHECK (basis IN ('TTM', 'FY')),
+            net_profit_margin DOUBLE PRECISION,
+            gross_margin DOUBLE PRECISION,
+            operating_margin DOUBLE PRECISION,
+            pretax_margin DOUBLE PRECISION,
+            sga_margin DOUBLE PRECISION,
+            rd_margin DOUBLE PRECISION,
+            roa DOUBLE PRECISION,
+            operating_roa DOUBLE PRECISION,
+            roe_avg DOUBLE PRECISION,
+            roce_common DOUBLE PRECISION,
+            roic_pretax DOUBLE PRECISION,
+            roic DOUBLE PRECISION,
+            roce DOUBLE PRECISION,
+            tax_burden DOUBLE PRECISION,
+            interest_burden DOUBLE PRECISION,
+            debt_to_assets DOUBLE PRECISION,
+            debt_to_capital DOUBLE PRECISION,
+            equity_ratio DOUBLE PRECISION,
+            financial_leverage DOUBLE PRECISION,
+            current_ratio DOUBLE PRECISION,
+            quick_ratio DOUBLE PRECISION,
+            cash_ratio DOUBLE PRECISION,
+            ocf_ratio DOUBLE PRECISION,
+            interest_coverage DOUBLE PRECISION,
+            asset_turnover DOUBLE PRECISION,
+            cash_turnover DOUBLE PRECISION,
+            receivables_turnover DOUBLE PRECISION,
+            dso DOUBLE PRECISION,
+            inventory_turnover DOUBLE PRECISION,
+            doh DOUBLE PRECISION,
+            working_capital_turnover DOUBLE PRECISION,
+            fixed_asset_turnover DOUBLE PRECISION,
+            bvps DOUBLE PRECISION,
+            fcf_ttm DOUBLE PRECISION,
+            fcff_ttm DOUBLE PRECISION,
+            fcf_margin DOUBLE PRECISION,
+            capex_to_ocf DOUBLE PRECISION,
+            dividend_payout_ratio DOUBLE PRECISION,
+            retention_rate DOUBLE PRECISION,
+            sustainable_growth_rate DOUBLE PRECISION,
+            updated_at TIMESTAMPTZ DEFAULT NOW(),
+            PRIMARY KEY (symbol, report_date)
+        );
+        """,
         # 2. Additive column migrations for existing Neon tables
         "ALTER TABLE prices ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ DEFAULT NOW();",
         "ALTER TABLE fundamentals ADD COLUMN IF NOT EXISTS patched_fields TEXT[] NOT NULL DEFAULT '{}';",
+        "ALTER TABLE fundamentals ADD COLUMN IF NOT EXISTS cost_of_revenue DOUBLE PRECISION;",
+        "ALTER TABLE fundamentals ADD COLUMN IF NOT EXISTS gross_profit DOUBLE PRECISION;",
+        "ALTER TABLE fundamentals ADD COLUMN IF NOT EXISTS operating_income DOUBLE PRECISION;",
+        "ALTER TABLE fundamentals ADD COLUMN IF NOT EXISTS pretax_income DOUBLE PRECISION;",
+        "ALTER TABLE fundamentals ADD COLUMN IF NOT EXISTS income_tax_expense DOUBLE PRECISION;",
+        "ALTER TABLE fundamentals ADD COLUMN IF NOT EXISTS interest_expense DOUBLE PRECISION;",
+        "ALTER TABLE fundamentals ADD COLUMN IF NOT EXISTS depreciation_amortization DOUBLE PRECISION;",
+        "ALTER TABLE fundamentals ADD COLUMN IF NOT EXISTS sga_expense DOUBLE PRECISION;",
+        "ALTER TABLE fundamentals ADD COLUMN IF NOT EXISTS rd_expense DOUBLE PRECISION;",
+        "ALTER TABLE fundamentals ADD COLUMN IF NOT EXISTS current_assets DOUBLE PRECISION;",
+        "ALTER TABLE fundamentals ADD COLUMN IF NOT EXISTS current_liabilities DOUBLE PRECISION;",
+        "ALTER TABLE fundamentals ADD COLUMN IF NOT EXISTS short_term_investments DOUBLE PRECISION;",
+        "ALTER TABLE fundamentals ADD COLUMN IF NOT EXISTS accounts_receivable DOUBLE PRECISION;",
+        "ALTER TABLE fundamentals ADD COLUMN IF NOT EXISTS inventory DOUBLE PRECISION;",
+        "ALTER TABLE fundamentals ADD COLUMN IF NOT EXISTS net_ppe DOUBLE PRECISION;",
+        "ALTER TABLE fundamentals ADD COLUMN IF NOT EXISTS common_dividends DOUBLE PRECISION;",
+        "ALTER TABLE fundamentals ADD COLUMN IF NOT EXISTS preferred_dividends DOUBLE PRECISION;",
         "ALTER TABLE fundamental_ratios ADD COLUMN IF NOT EXISTS basis VARCHAR(5);",
+        "ALTER TABLE fundamental_ratios ADD COLUMN IF NOT EXISTS ev_ebit DOUBLE PRECISION;",
+        "ALTER TABLE fundamental_ratios ADD COLUMN IF NOT EXISTS ev_revenue DOUBLE PRECISION;",
+        "ALTER TABLE fundamental_ratios ADD COLUMN IF NOT EXISTS p_fcf DOUBLE PRECISION;",
+        "ALTER TABLE fundamental_ratios ADD COLUMN IF NOT EXISTS fcf_yield DOUBLE PRECISION;",
+        "ALTER TABLE fundamental_metrics ADD COLUMN IF NOT EXISTS gross_margin DOUBLE PRECISION;",
+        "ALTER TABLE fundamental_metrics ADD COLUMN IF NOT EXISTS operating_margin DOUBLE PRECISION;",
+        "ALTER TABLE fundamental_metrics ADD COLUMN IF NOT EXISTS pretax_margin DOUBLE PRECISION;",
+        "ALTER TABLE fundamental_metrics ADD COLUMN IF NOT EXISTS sga_margin DOUBLE PRECISION;",
+        "ALTER TABLE fundamental_metrics ADD COLUMN IF NOT EXISTS rd_margin DOUBLE PRECISION;",
+        "ALTER TABLE fundamental_metrics ADD COLUMN IF NOT EXISTS operating_roa DOUBLE PRECISION;",
+        "ALTER TABLE fundamental_metrics ADD COLUMN IF NOT EXISTS roce_common DOUBLE PRECISION;",
+        "ALTER TABLE fundamental_metrics ADD COLUMN IF NOT EXISTS roic_pretax DOUBLE PRECISION;",
+        "ALTER TABLE fundamental_metrics ADD COLUMN IF NOT EXISTS roic DOUBLE PRECISION;",
+        "ALTER TABLE fundamental_metrics ADD COLUMN IF NOT EXISTS roce DOUBLE PRECISION;",
+        "ALTER TABLE fundamental_metrics ADD COLUMN IF NOT EXISTS tax_burden DOUBLE PRECISION;",
+        "ALTER TABLE fundamental_metrics ADD COLUMN IF NOT EXISTS interest_burden DOUBLE PRECISION;",
+        "ALTER TABLE fundamental_metrics ADD COLUMN IF NOT EXISTS current_ratio DOUBLE PRECISION;",
+        "ALTER TABLE fundamental_metrics ADD COLUMN IF NOT EXISTS quick_ratio DOUBLE PRECISION;",
+        "ALTER TABLE fundamental_metrics ADD COLUMN IF NOT EXISTS cash_ratio DOUBLE PRECISION;",
+        "ALTER TABLE fundamental_metrics ADD COLUMN IF NOT EXISTS ocf_ratio DOUBLE PRECISION;",
+        "ALTER TABLE fundamental_metrics ADD COLUMN IF NOT EXISTS interest_coverage DOUBLE PRECISION;",
+        "ALTER TABLE fundamental_metrics ADD COLUMN IF NOT EXISTS receivables_turnover DOUBLE PRECISION;",
+        "ALTER TABLE fundamental_metrics ADD COLUMN IF NOT EXISTS dso DOUBLE PRECISION;",
+        "ALTER TABLE fundamental_metrics ADD COLUMN IF NOT EXISTS inventory_turnover DOUBLE PRECISION;",
+        "ALTER TABLE fundamental_metrics ADD COLUMN IF NOT EXISTS doh DOUBLE PRECISION;",
+        "ALTER TABLE fundamental_metrics ADD COLUMN IF NOT EXISTS working_capital_turnover DOUBLE PRECISION;",
+        "ALTER TABLE fundamental_metrics ADD COLUMN IF NOT EXISTS fixed_asset_turnover DOUBLE PRECISION;",
+        "ALTER TABLE fundamental_metrics ADD COLUMN IF NOT EXISTS fcff_ttm DOUBLE PRECISION;",
+        "ALTER TABLE fundamental_metrics ADD COLUMN IF NOT EXISTS dividend_payout_ratio DOUBLE PRECISION;",
+        "ALTER TABLE fundamental_metrics ADD COLUMN IF NOT EXISTS retention_rate DOUBLE PRECISION;",
+        "ALTER TABLE fundamental_metrics ADD COLUMN IF NOT EXISTS sustainable_growth_rate DOUBLE PRECISION;",
         # 3. Foreign key constraints
         """
         DO $$
@@ -137,12 +257,23 @@ def init_db():
             END IF;
         END $$;
         """,
-        # 5. Secondary indexes for cross-sectional and PIT queries
+        # 5. Secondary indexes
         "CREATE INDEX IF NOT EXISTS idx_prices_date ON prices (date);",
         "CREATE INDEX IF NOT EXISTS idx_ratios_calc_date ON fundamental_ratios (calc_date);",
         "CREATE INDEX IF NOT EXISTS idx_ratios_source_rd ON fundamental_ratios (symbol, source_report_date);",
         "CREATE INDEX IF NOT EXISTS idx_fundamentals_period_rd ON fundamentals (period, report_date);",
         "CREATE INDEX IF NOT EXISTS idx_fundamentals_filing_dt ON fundamentals (symbol, filing_date);",
+        "CREATE INDEX IF NOT EXISTS idx_metrics_filing_dt ON fundamental_metrics (symbol, filing_date);",
+        "CREATE INDEX IF NOT EXISTS idx_metrics_report_dt ON fundamental_metrics (report_date);",
+        # 6. Read-only role permissions
+        """
+        DO $$
+        BEGIN
+            IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'web_readonly') THEN
+                GRANT SELECT ON TABLE companies, prices, fundamentals, fundamental_ratios, fundamental_metrics TO web_readonly;
+            END IF;
+        END $$;
+        """,
     ]
 
     with engine.begin() as conn:
@@ -158,7 +289,8 @@ def init_db():
                     'companies'::regclass,
                     'prices'::regclass,
                     'fundamentals'::regclass,
-                    'fundamental_ratios'::regclass
+                    'fundamental_ratios'::regclass,
+                    'fundamental_metrics'::regclass
                 )
                   AND contype IN ('f', 'c')
                 ORDER BY contype, conname;
@@ -172,15 +304,15 @@ def init_db():
                 SELECT tablename, indexname
                 FROM pg_indexes
                 WHERE schemaname = 'public'
-                  AND tablename IN ('companies', 'prices', 'fundamentals', 'fundamental_ratios')
+                  AND tablename IN ('companies', 'prices', 'fundamentals', 'fundamental_ratios', 'fundamental_metrics')
                 ORDER BY tablename, indexname;
                 """
             )
         ).fetchall()
 
-    print("Schema migration complete.")
-    print("FK & CHECK constraints:", [(r.conname, r.contype) for r in constraints])
-    print("Indexes:", [(r.tablename, r.indexname) for r in indexes])
+    print("Database schema initialized successfully.")
+    print(f"Constraints ({len(constraints)}): {[f'{r.conname}({r.contype})' for r in constraints]}")
+    print(f"Indexes ({len(indexes)}): {[f'{r.tablename}.{r.indexname}' for r in indexes]}")
 
 
 if __name__ == "__main__":

@@ -1,0 +1,203 @@
+export type ModuleId = "SCR" | "PX" | "MET" | "FIN" | "PEER";
+export type LayoutMode = "1" | "2H" | "2V" | "4Q";
+
+export interface PaneState {
+  id: string;
+  module: ModuleId;
+  symbol: string;
+  linked: boolean;
+}
+
+export interface ScreenerRow {
+  symbol: string;
+  companyName: string;
+  sector: string;
+  isFinancial: boolean;
+  calcDate: string;
+  sourceReportDate: string;
+  basis: "TTM" | "FY";
+  price: number | null;
+  marketCap: number | null;
+  // Daily valuation multiples
+  peRatio: number | null;
+  pbRatio: number | null;
+  roe: number | null;
+  evEbitda: number | null;
+  evEbit: number | null;
+  evRevenue: number | null;
+  pFcf: number | null;
+  fcfYield: number | null;
+  debtToEquity: number | null;
+  // Margins
+  netProfitMargin: number | null;
+  grossMargin: number | null;
+  operatingMargin: number | null;
+  pretaxMargin: number | null;
+  sgaMargin: number | null;
+  rdMargin: number | null;
+  // Returns & 5-factor DuPont
+  roa: number | null;
+  operatingRoa: number | null;
+  roeAvg: number | null;
+  roceCommon: number | null;
+  roicPretax: number | null;
+  roic: number | null;
+  roce: number | null;
+  taxBurden: number | null;
+  interestBurden: number | null;
+  // Leverage & Liquidity
+  debtToAssets: number | null;
+  debtToCapital: number | null;
+  equityRatio: number | null;
+  financialLeverage: number | null;
+  currentRatio: number | null;
+  quickRatio: number | null;
+  cashRatio: number | null;
+  ocfRatio: number | null;
+  interestCoverage: number | null;
+  // Efficiency
+  assetTurnover: number | null;
+  cashTurnover: number | null;
+  receivablesTurnover: number | null;
+  dso: number | null;
+  inventoryTurnover: number | null;
+  doh: number | null;
+  workingCapitalTurnover: number | null;
+  fixedAssetTurnover: number | null;
+  // Per-share, Cash Flow & Dividends
+  bvps: number | null;
+  fcfTtm: number | null;
+  fcffTtm: number | null;
+  fcfMargin: number | null;
+  capexToOcf: number | null;
+  dividendPayoutRatio: number | null;
+  retentionRate: number | null;
+  sustainableGrowthRate: number | null;
+  hasPatchedFields: boolean;
+}
+
+export interface ScreenerPayload {
+  rows: ScreenerRow[];
+  sectors: string[];
+  latestCalcDate: string | null;
+  fetchedAt: string;
+}
+
+export interface DailySeriesPoint {
+  date: string;
+  open: number | null;
+  high: number | null;
+  low: number | null;
+  close: number | null;
+  adjClose: number | null;
+  volume: number | null;
+  marketCap: number | null;
+  peRatio: number | null;
+  pbRatio: number | null;
+  roe: number | null;
+  evEbitda: number | null;
+  evEbit: number | null;
+  evRevenue: number | null;
+  pFcf: number | null;
+  fcfYield: number | null;
+  debtToEquity: number | null;
+  sourceReportDate: string | null;
+  basis: "TTM" | "FY" | null;
+}
+
+export interface FundamentalStatementRow {
+  reportDate: string;
+  filingDate: string | null;
+  period: string;
+  revenue: number | null;
+  costOfRevenue: number | null;
+  grossProfit: number | null;
+  operatingIncome: number | null;
+  pretaxIncome: number | null;
+  incomeTaxExpense: number | null;
+  interestExpense: number | null;
+  depreciationAmortization: number | null;
+  sgaExpense: number | null;
+  rdExpense: number | null;
+  netIncome: number | null;
+  ebitda: number | null;
+  eps: number | null;
+  weightedAvgShares: number | null;
+  totalAssets: number | null;
+  currentAssets: number | null;
+  totalLiabilities: number | null;
+  currentLiabilities: number | null;
+  shareholdersEquity: number | null;
+  totalDebt: number | null;
+  cashAndEquivalents: number | null;
+  shortTermInvestments: number | null;
+  accountsReceivable: number | null;
+  inventory: number | null;
+  netPpe: number | null;
+  operatingCashFlow: number | null;
+  capitalExpenditure: number | null;
+  commonDividends: number | null;
+  preferredDividends: number | null;
+  patchedFields: string[];
+}
+
+export interface MetricHistoryRow {
+  reportDate: string;
+  filingDate: string;
+  period: string;
+  basis: "TTM" | "FY";
+  netProfitMargin: number | null;
+  grossMargin: number | null;
+  operatingMargin: number | null;
+  pretaxMargin: number | null;
+  sgaMargin: number | null;
+  rdMargin: number | null;
+  roa: number | null;
+  operatingRoa: number | null;
+  roeAvg: number | null;
+  roceCommon: number | null;
+  roicPretax: number | null;
+  roic: number | null;
+  roce: number | null;
+  taxBurden: number | null;
+  interestBurden: number | null;
+  debtToAssets: number | null;
+  debtToCapital: number | null;
+  equityRatio: number | null;
+  financialLeverage: number | null;
+  currentRatio: number | null;
+  quickRatio: number | null;
+  cashRatio: number | null;
+  ocfRatio: number | null;
+  interestCoverage: number | null;
+  assetTurnover: number | null;
+  cashTurnover: number | null;
+  receivablesTurnover: number | null;
+  dso: number | null;
+  inventoryTurnover: number | null;
+  doh: number | null;
+  workingCapitalTurnover: number | null;
+  fixedAssetTurnover: number | null;
+  bvps: number | null;
+  fcfTtm: number | null;
+  fcffTtm: number | null;
+  fcfMargin: number | null;
+  capexToOcf: number | null;
+  dividendPayoutRatio: number | null;
+  retentionRate: number | null;
+  sustainableGrowthRate: number | null;
+}
+
+export interface SymbolBundle {
+  company: {
+    symbol: string;
+    companyName: string;
+    sector: string;
+    cik: string | null;
+    isFinancial: boolean;
+  };
+  dailySeries: DailySeriesPoint[];
+  fundamentals: FundamentalStatementRow[];
+  metrics: MetricHistoryRow[];
+  fetchedAt: string;
+}
