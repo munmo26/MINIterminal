@@ -4,3 +4,5 @@ SQLAlchemy==2.1.10
 psycopg2-binary==2.9.13
 python-dotenv==1.2.4
 tzdata==2026.6
+
+lxml>=5.0.0

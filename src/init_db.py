@@ -274,6 +274,39 @@ def init_db():
             END IF;
         END $$;
         """,
+        """
+        CREATE TABLE IF NOT EXISTS company_segments (
+            symbol TEXT NOT NULL REFERENCES companies(symbol) ON DELETE CASCADE,
+            report_date DATE NOT NULL,
+            filing_date DATE NOT NULL,
+            fiscal_year INT NOT NULL,
+            dimension_type TEXT NOT NULL CHECK (dimension_type IN ('operating_segment', 'product', 'geography')),
+            member_key TEXT NOT NULL,
+            segment_name TEXT NOT NULL,
+            revenue DOUBLE PRECISION,
+            profit DOUBLE PRECISION,
+            profit_metric TEXT,
+            revenue_tag TEXT,
+            is_reconciling BOOLEAN NOT NULL DEFAULT FALSE,
+            reconciled BOOLEAN NOT NULL DEFAULT FALSE,
+            recon_diff_pct DOUBLE PRECISION,
+            source_accession TEXT,
+            updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+            PRIMARY KEY (symbol, report_date, dimension_type, member_key)
+        );
+        """,
+        """
+        CREATE INDEX IF NOT EXISTS idx_company_segments_sym_dim_date
+            ON company_segments (symbol, dimension_type, report_date DESC);
+        """,
+        """
+        DO $$
+        BEGIN
+            IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'web_readonly') THEN
+                GRANT SELECT ON company_segments TO web_readonly;
+            END IF;
+        END $$;
+        """,
     ]
 
     with engine.begin() as conn:
@@ -290,7 +323,8 @@ def init_db():
                     'prices'::regclass,
                     'fundamentals'::regclass,
                     'fundamental_ratios'::regclass,
-                    'fundamental_metrics'::regclass
+                    'fundamental_metrics'::regclass,
+                    'company_segments'::regclass
                 )
                   AND contype IN ('f', 'c')
                 ORDER BY contype, conname;
@@ -304,7 +338,7 @@ def init_db():
                 SELECT tablename, indexname
                 FROM pg_indexes
                 WHERE schemaname = 'public'
-                  AND tablename IN ('companies', 'prices', 'fundamentals', 'fundamental_ratios', 'fundamental_metrics')
+                  AND tablename IN ('companies', 'prices', 'fundamentals', 'fundamental_ratios', 'fundamental_metrics', 'company_segments')
                 ORDER BY tablename, indexname;
                 """
             )
