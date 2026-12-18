@@ -1045,6 +1045,7 @@ def main():
     parser = argparse.ArgumentParser(description="Extract SEC 10-K XBRL segments (Operating, Product, Geography).")
     parser.add_argument("--pilot", action="store_true", help="Run on 10 diverse pilot companies.")
     parser.add_argument("--top50", action="store_true", help="Run on top 50 S&P 100 companies by latest market cap.")
+    parser.add_argument("--sp100", action="store_true", help="Run on all S&P 100 companies in the companies table.")
     parser.add_argument("--symbols", nargs="+", help="Specific ticker symbols.")
     parser.add_argument("--max-filings", type=int, default=3, help="Number of recent 10-K filings per symbol (default: 3).")
     parser.add_argument("--workers", type=int, default=4, help="Concurrent SEC workers (default: 4).")
@@ -1062,6 +1063,23 @@ def main():
             comp_rows = conn.execute(
                 text("SELECT symbol, cik FROM companies WHERE symbol = ANY(:s) AND cik IS NOT NULL ORDER BY symbol;"),
                 {"s": syms},
+            ).fetchall()
+        elif args.sp100:
+            comp_rows = conn.execute(
+                text(
+                    """
+                    SELECT c.symbol, c.cik
+                    FROM companies c
+                    LEFT JOIN LATERAL (
+                        SELECT market_cap FROM fundamental_ratios fr
+                        WHERE fr.symbol = c.symbol
+                        ORDER BY fr.calc_date DESC
+                        LIMIT 1
+                    ) lr ON TRUE
+                    WHERE c.cik IS NOT NULL
+                    ORDER BY lr.market_cap DESC NULLS LAST, c.symbol ASC;
+                    """
+                )
             ).fetchall()
         elif args.top50:
             comp_rows = conn.execute(

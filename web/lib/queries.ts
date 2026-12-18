@@ -7,6 +7,8 @@ import type {
   MetricHistoryRow,
   ScreenerPayload,
   ScreenerRow,
+  SegmentDimension,
+  SegmentRow,
   SymbolBundle,
 } from "@/lib/types";
 
@@ -214,7 +216,7 @@ export async function getSymbolBundle(rawSymbol: string): Promise<SymbolBundle |
   const c = compRows[0];
   const sector = String(c.sector ?? "Unknown");
 
-  const [dailyRaw, fundRaw, metricRaw] = await Promise.all([
+  const [dailyRaw, fundRaw, metricRaw, segmentRaw] = await Promise.all([
     sql`
       SELECT
         TO_CHAR(p.date, 'YYYY-MM-DD') AS date,
@@ -266,6 +268,24 @@ export async function getSymbolBundle(rawSymbol: string): Promise<SymbolBundle |
       WHERE symbol = ${sym}
       ORDER BY report_date DESC;
     `,
+    sql`
+      SELECT
+        TO_CHAR(report_date, 'YYYY-MM-DD') AS report_date,
+        TO_CHAR(filing_date, 'YYYY-MM-DD') AS filing_date,
+        fiscal_year,
+        dimension_type,
+        member_key,
+        segment_name,
+        revenue,
+        profit,
+        profit_metric,
+        is_reconciling,
+        reconciled,
+        recon_diff_pct
+      FROM company_segments
+      WHERE symbol = ${sym}
+      ORDER BY dimension_type ASC, report_date DESC, is_reconciling ASC, revenue DESC NULLS LAST;
+    `
   ]);
 
   const dailySeries: DailySeriesPoint[] = dailyRaw.map((r) => ({
@@ -373,6 +393,26 @@ export async function getSymbolBundle(rawSymbol: string): Promise<SymbolBundle |
     sustainableGrowthRate: toNum(r.sustainable_growth_rate),
   }));
 
+  const segments: SegmentRow[] = segmentRaw.map((r) => {
+    const dim = String(r.dimension_type);
+    const dimensionType: SegmentDimension =
+      dim === "product" || dim === "geography" ? dim : "operating_segment";
+    return {
+      reportDate: String(r.report_date),
+      filingDate: String(r.filing_date),
+      fiscalYear: Number(r.fiscal_year),
+      dimensionType,
+      memberKey: String(r.member_key),
+      segmentName: String(r.segment_name),
+      revenue: toNum(r.revenue),
+      profit: toNum(r.profit),
+      profitMetric: r.profit_metric ? String(r.profit_metric) : null,
+      isReconciling: Boolean(r.is_reconciling),
+      reconciled: Boolean(r.reconciled),
+      reconDiffPct: toNum(r.recon_diff_pct),
+    };
+  });
+
   return {
     company: {
       symbol: String(c.symbol),
@@ -384,6 +424,7 @@ export async function getSymbolBundle(rawSymbol: string): Promise<SymbolBundle |
     dailySeries,
     fundamentals,
     metrics,
+    segments,
     fetchedAt: new Date().toISOString(),
   };
 }

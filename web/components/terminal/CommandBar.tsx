@@ -5,7 +5,7 @@ import { BookOpen, Columns2, Grid2x2, Rows2, Square, Terminal, Type } from "luci
 import { fmtCap, fmtNum, fmtPct, fmtPrice } from "@/lib/format";
 import type { LayoutMode, ModuleId, ScreenerRow } from "@/lib/types";
 
-const MODULE_IDS: ModuleId[] = ["SCR", "PX", "MET", "FIN", "PEER"];
+const MODULE_IDS: ModuleId[] = ["SCR", "PX", "MET", "FIN", "PEER", "SEG"];
 
 interface Props {
   activeSymbol: string;
@@ -115,7 +115,7 @@ export default function CommandBar({
               setCmd(e.target.value);
               if (feedback) setFeedback(null);
             }}
-            placeholder="Command: NVDA | AAPL MET | MSFT FIN | SCR  (/ or Ctrl+K)"
+            placeholder="Command: NVDA | AMZN SEG | AAPL MET | MSFT FIN | SCR  (/ or Ctrl+K)"
             className="h-7 w-full rounded border border-[#283140] bg-[#07090C] pl-6 pr-2 font-mono text-xs uppercase text-amber-200 placeholder:normal-case placeholder:text-slate-500 focus:border-amber-500 focus:outline-none"
           />
           {feedback && (

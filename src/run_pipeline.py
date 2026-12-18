@@ -68,10 +68,10 @@ def main():
     steps.append(("Calculate TTM/PIT Ratios", ratio_cmd))
 
     if args.mode in ("daily", "full"):
-        seg_cmd = [py, "-m", "src.fetch_segments_sec", "--top50", "--save", "--quiet"]
+        seg_cmd = [py, "-m", "src.fetch_segments_sec", "--sp100", "--save", "--quiet"]
         if args.mode == "full":
             seg_cmd.append("--force")
-        steps.append(("Fetch SEC Segments (Top 50 10-K)", seg_cmd))
+        steps.append(("Fetch SEC Segments (S&P 100 10-K)", seg_cmd))
 
     if not args.skip_audit:
         steps.append(("Audit Data Quality", [py, "-m", "src.audit_data"]))

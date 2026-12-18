@@ -1,4 +1,4 @@
-export type ModuleId = "SCR" | "PX" | "MET" | "FIN" | "PEER";
+export type ModuleId = "SCR" | "PX" | "MET" | "FIN" | "PEER" | "SEG";
 export type LayoutMode = "1" | "2H" | "2V" | "4Q";
 
 export interface PaneState {
@@ -188,6 +188,23 @@ export interface MetricHistoryRow {
   sustainableGrowthRate: number | null;
 }
 
+export type SegmentDimension = "operating_segment" | "product" | "geography";
+
+export interface SegmentRow {
+  reportDate: string;
+  filingDate: string;
+  fiscalYear: number;
+  dimensionType: SegmentDimension;
+  memberKey: string;
+  segmentName: string;
+  revenue: number | null;
+  profit: number | null;
+  profitMetric: string | null;
+  isReconciling: boolean;
+  reconciled: boolean;
+  reconDiffPct: number | null;
+}
+
 export interface SymbolBundle {
   company: {
     symbol: string;
@@ -199,5 +216,6 @@ export interface SymbolBundle {
   dailySeries: DailySeriesPoint[];
   fundamentals: FundamentalStatementRow[];
   metrics: MetricHistoryRow[];
+  segments: SegmentRow[];
   fetchedAt: string;
 }

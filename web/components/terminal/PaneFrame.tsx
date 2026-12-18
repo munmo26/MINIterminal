@@ -10,6 +10,7 @@ const MODULES: { id: ModuleId; title: string }[] = [
   { id: "MET", title: "Ratios & DuPont" },
   { id: "FIN", title: "Financial Statements" },
   { id: "PEER", title: "Sector Relative Value" },
+  { id: "SEG", title: "Operating Segments, Products & Geography" },
 ];
 
 interface Props {

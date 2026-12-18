@@ -11,6 +11,7 @@ import PaneFrame from "@/components/terminal/PaneFrame";
 import PeerPane from "@/components/terminal/PeerPane";
 import PriceChartPane from "@/components/terminal/PriceChartPane";
 import ScreenerPane from "@/components/terminal/ScreenerPane";
+import SegmentsPane from "@/components/terminal/SegmentsPane";
 import {
   applyFontSettingsToDom,
   clearWorkspaceState,
@@ -98,7 +99,7 @@ function TerminalWorkspaceClient({ initialData }: Props) {
     const set = new Set<string>();
     for (const p of panes) {
       if (!visiblePaneIds.has(p.id)) continue;
-      if (p.module === "PX" || p.module === "MET" || p.module === "FIN") {
+      if (p.module === "PX" || p.module === "MET" || p.module === "FIN" || p.module === "SEG") {
         set.add(p.linked ? activeSymbol : p.symbol);
       }
     }
@@ -223,6 +224,10 @@ function TerminalWorkspaceClient({ initialData }: Props) {
 
     if (pane.module === "FIN") {
       return <FinancialsPane bundle={bundle} />;
+    }
+
+    if (pane.module === "SEG") {
+      return <SegmentsPane bundle={bundle} />;
     }
 
     return <PriceChartPane bundle={bundle} monoFontFamily={canvasMonoFont} />;

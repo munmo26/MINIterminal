@@ -67,7 +67,7 @@ export const DEFAULT_FONT_SETTINGS: FontSettings = {
 };
 
 const VALID_LAYOUTS = new Set<LayoutMode>(["1", "2H", "2V", "4Q"]);
-const VALID_MODULES = new Set<ModuleId>(["SCR", "PX", "MET", "FIN", "PEER"]);
+const VALID_MODULES = new Set<ModuleId>(["SCR", "PX", "MET", "FIN", "PEER", "SEG"]);
 const VALID_PANE_IDS = new Set(["p1", "p2", "p3", "p4"]);
 const VALID_MONO = new Set<MonoPresetId>(MONO_PRESETS.map((p) => p.id));
 const VALID_SANS = new Set<SansPresetId>(SANS_PRESETS.map((p) => p.id));

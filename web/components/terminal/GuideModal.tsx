@@ -138,7 +138,7 @@ export default function GuideModal({ open, onClose }: Props) {
 
           <section className="rounded border border-[#232A34] bg-[#0B0E13] p-3">
             <h3 className="mb-1.5 font-mono text-xs font-semibold text-amber-400">
-              4. FIVE CORE MODULES
+              4. SIX CORE MODULES
             </h3>
             <div className="space-y-2">
               <div>
@@ -190,6 +190,15 @@ export default function GuideModal({ open, onClose }: Props) {
                 S{"&"}P 100 companies in the active stock{"'"}s GICS sector with sector-median
                 crosshairs, IQR outlier <code>TRIM</code> toggle, and a sortable peer table anchored
                 by a <code>MEDIAN</code> benchmark row.
+              </div>
+              <div>
+                <span className="rounded bg-amber-500 px-1.5 py-0.5 font-mono text-[10px] font-bold text-slate-950">
+                  SEG
+                </span>{" "}
+                <strong>Operating Segments, Products {"&"} Geography:</strong> Annual 10-K ASC 280
+                breakdowns across the S{"&"}P 100 universe showing segment revenue mix, operating
+                profit/loss bars, segment margins, YoY growth, multi-year <code>HISTORY</code>{" "}
+                matrix, and explicit reconciliation badges.
               </div>
             </div>
           </section>
