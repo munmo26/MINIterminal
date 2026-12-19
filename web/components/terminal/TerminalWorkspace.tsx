@@ -1,8 +1,12 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { Group, Panel, Separator } from "react-resizable-panels";
 import CommandBar from "@/components/terminal/CommandBar";
+import CompPane from "@/components/terminal/CompPane";
+import RiskPane from "@/components/terminal/RiskPane";
+import ValPane from "@/components/terminal/ValPane";
+import PortPane from "@/components/terminal/PortPane";
 import FinancialsPane from "@/components/terminal/FinancialsPane";
 import FontSettingsModal from "@/components/terminal/FontSettingsModal";
 import GuideModal from "@/components/terminal/GuideModal";
@@ -68,6 +72,46 @@ function TerminalWorkspaceClient({ initialData }: Props) {
   const [bundles, setBundles] = useState<Record<string, SymbolBundle>>({});
   const [bundleErrors, setBundleErrors] = useState<Record<string, string>>({});
   const inFlightRef = useRef<Set<string>>(new Set());
+  const bundlesRef = useRef<Record<string, SymbolBundle>>({});
+  const bundleErrorsRef = useRef<Record<string, string>>({});
+
+  useEffect(() => {
+    bundlesRef.current = bundles;
+  }, [bundles]);
+
+  useEffect(() => {
+    bundleErrorsRef.current = bundleErrors;
+  }, [bundleErrors]);
+
+  const requestSymbols = useCallback((syms: string[]) => {
+    for (const raw of syms) {
+      const sym = raw.trim().toUpperCase();
+      if (
+        !sym ||
+        bundlesRef.current[sym] ||
+        bundleErrorsRef.current[sym] ||
+        inFlightRef.current.has(sym)
+      ) {
+        continue;
+      }
+      inFlightRef.current.add(sym);
+      fetch(`/api/symbol/${encodeURIComponent(sym)}`)
+        .then(async (res) => {
+          if (!res.ok) {
+            throw new Error(`HTTP ${res.status}`);
+          }
+          const data = (await res.json()) as SymbolBundle;
+          setBundles((prev) => ({ ...prev, [sym]: data }));
+        })
+        .catch((err: unknown) => {
+          const msg = err instanceof Error ? err.message : "Failed to load symbol";
+          setBundleErrors((prev) => ({ ...prev, [sym]: msg }));
+        })
+        .finally(() => {
+          inFlightRef.current.delete(sym);
+        });
+    }
+  }, []);
 
   // Persist workspace state on every change
   useEffect(() => {
@@ -99,7 +143,7 @@ function TerminalWorkspaceClient({ initialData }: Props) {
     const set = new Set<string>();
     for (const p of panes) {
       if (!visiblePaneIds.has(p.id)) continue;
-      if (p.module === "PX" || p.module === "MET" || p.module === "FIN" || p.module === "SEG") {
+      if (p.module === "PX" || p.module === "MET" || p.module === "FIN" || p.module === "SEG" || p.module === "COMP" || p.module === "RISK" || p.module === "VAL" || p.module === "PORT") {
         set.add(p.linked ? activeSymbol : p.symbol);
       }
     }
@@ -107,28 +151,8 @@ function TerminalWorkspaceClient({ initialData }: Props) {
   }, [panes, visiblePaneIds, activeSymbol]);
 
   useEffect(() => {
-    for (const sym of neededSymbols) {
-      if (bundles[sym] || bundleErrors[sym] || inFlightRef.current.has(sym)) {
-        continue;
-      }
-      inFlightRef.current.add(sym);
-      fetch(`/api/symbol/${encodeURIComponent(sym)}`)
-        .then(async (res) => {
-          if (!res.ok) {
-            throw new Error(`HTTP ${res.status}`);
-          }
-          const data = (await res.json()) as SymbolBundle;
-          setBundles((prev) => ({ ...prev, [sym]: data }));
-        })
-        .catch((err: unknown) => {
-          const msg = err instanceof Error ? err.message : "Failed to load symbol";
-          setBundleErrors((prev) => ({ ...prev, [sym]: msg }));
-        })
-        .finally(() => {
-          inFlightRef.current.delete(sym);
-        });
-    }
-  }, [neededSymbols, bundles, bundleErrors]);
+    requestSymbols(neededSymbols);
+  }, [neededSymbols, bundles, bundleErrors, requestSymbols]);
 
   function handleCommand(sym: string | null, mod: ModuleId | null) {
     setWorkspace((prev) => ({
@@ -228,6 +252,52 @@ function TerminalWorkspaceClient({ initialData }: Props) {
 
     if (pane.module === "SEG") {
       return <SegmentsPane bundle={bundle} />;
+    }
+
+    if (pane.module === "COMP") {
+      return (
+        <CompPane
+          bundle={bundle}
+          rows={initialData.rows}
+          validSymbols={validSymbols}
+          bundles={bundles}
+          bundleErrors={bundleErrors}
+          monoFontFamily={canvasMonoFont}
+          onRequestSymbols={requestSymbols}
+        />
+      );
+    }
+
+    if (pane.module === "RISK") {
+      return (
+        <RiskPane
+          bundle={bundle}
+          rows={initialData.rows}
+          validSymbols={validSymbols}
+          bundles={bundles}
+          bundleErrors={bundleErrors}
+          monoFontFamily={canvasMonoFont}
+          onRequestSymbols={requestSymbols}
+        />
+      );
+    }
+
+    if (pane.module === "VAL") {
+      return <ValPane bundle={bundle} />;
+    }
+
+    if (pane.module === "PORT") {
+      return (
+        <PortPane
+          activeSymbol={pane.symbol}
+          rows={initialData.rows}
+          validSymbols={validSymbols}
+          bundles={bundles}
+          bundleErrors={bundleErrors}
+          monoFontFamily={canvasMonoFont}
+          onRequestSymbols={requestSymbols}
+        />
+      );
     }
 
     return <PriceChartPane bundle={bundle} monoFontFamily={canvasMonoFont} />;

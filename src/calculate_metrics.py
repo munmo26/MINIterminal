@@ -24,6 +24,7 @@ METRIC_COLS = [
     "inventory_turnover", "doh", "working_capital_turnover", "fixed_asset_turnover",
     "bvps", "fcf_ttm", "fcff_ttm", "fcf_margin", "capex_to_ocf",
     "dividend_payout_ratio", "retention_rate", "sustainable_growth_rate",
+    "piotroski_f_score", "altman_z_score", "beneish_m_score",
 ]
 
 
@@ -115,7 +116,12 @@ def avg_positive_stock(
     return (end_val + prev_val) / 2.0
 
 
-def build_metrics_for_symbol(symbol: str, sector: str, raw_rows: list[dict]) -> list[dict]:
+def build_metrics_for_symbol(
+    symbol: str,
+    sector: str,
+    raw_rows: list[dict],
+    price_history: list[tuple[date, float]] | None = None,
+) -> list[dict]:
     is_financial = (sector or "").strip().lower() == "financials"
 
     by_rd: dict[date, list[dict]] = {}
@@ -132,6 +138,26 @@ def build_metrics_for_symbol(symbol: str, sector: str, raw_rows: list[dict]) -> 
 
     out_rows: list[dict] = []
     bs_snapshots: list[dict] = []
+    ttm_snapshots: list[dict] = []
+
+    def pit_close(as_of: date) -> float | None:
+        if not price_history:
+            return None
+        lo, hi = 0, len(price_history) - 1
+        idx = -1
+        while lo <= hi:
+            mid = (lo + hi) // 2
+            if price_history[mid][0] <= as_of:
+                idx = mid
+                lo = mid + 1
+            else:
+                hi = mid - 1
+        if idx == -1:
+            return None
+        p_date, p_close = price_history[idx]
+        if (as_of - p_date).days > 10:
+            return None
+        return p_close
 
     for rd in sorted_rds:
         group = by_rd[rd]
@@ -372,6 +398,160 @@ def build_metrics_for_symbol(symbol: str, sector: str, raw_rows: list[dict]) -> 
             retention_rate = None
             sustainable_growth_rate = None
 
+        # 7. Quality & Distress Scores (Non-Financials Only; strict non-null inputs)
+        retained_earnings = pick_bs("retained_earnings")
+        total_liab = pick_bs("total_liabilities")
+        da_ttm = None if is_financial else sum_flow("depreciation_amortization")
+        prev_ttm = find_prior_year_row(rd, ttm_snapshots)
+
+        piotroski_f_score: int | None = None
+        altman_z_score: float | None = None
+        beneish_m_score: float | None = None
+
+        if not is_financial:
+            # A. Piotroski F-Score (0-9): requires all 9 signals to be computable
+            if (
+                prev_ttm is not None
+                and roa is not None
+                and prev_ttm["roa"] is not None
+                and ocf_ttm is not None
+                and ni_ttm is not None
+                and debt_to_assets is not None
+                and prev_ttm["debt_to_assets"] is not None
+                and current_ratio is not None
+                and prev_ttm["current_ratio"] is not None
+                and shares is not None
+                and prev_ttm["shares"] is not None
+                and gross_margin is not None
+                and prev_ttm["gross_margin"] is not None
+                and asset_turnover is not None
+                and prev_ttm["asset_turnover"] is not None
+            ):
+                f_pts = 0
+                if roa > 0:
+                    f_pts += 1
+                if ocf_ttm > 0:
+                    f_pts += 1
+                if roa > prev_ttm["roa"]:
+                    f_pts += 1
+                if ocf_ttm > ni_ttm:
+                    f_pts += 1
+                if debt_to_assets < prev_ttm["debt_to_assets"] or (
+                    debt_to_assets == 0.0 and prev_ttm["debt_to_assets"] == 0.0
+                ):
+                    f_pts += 1
+                if current_ratio > prev_ttm["current_ratio"]:
+                    f_pts += 1
+                if shares <= prev_ttm["shares"]:
+                    f_pts += 1
+                if gross_margin > prev_ttm["gross_margin"]:
+                    f_pts += 1
+                if asset_turnover > prev_ttm["asset_turnover"]:
+                    f_pts += 1
+                piotroski_f_score = f_pts
+
+            # B. Altman Z-Score (Original 5-factor public non-financial model, PIT market cap at filing_date)
+            px_pit = pit_close(filing_date) if filing_date is not None else None
+            mcap_pit = (
+                clean_float(px_pit * shares)
+                if (px_pit is not None and shares is not None and shares > 0)
+                else None
+            )
+            if (
+                working_capital is not None
+                and retained_earnings is not None
+                and ebit_ttm is not None
+                and mcap_pit is not None
+                and total_liab is not None
+                and total_liab > 0
+                and rev_ttm is not None
+                and total_assets is not None
+                and total_assets > 0
+            ):
+                x1 = working_capital / total_assets
+                x2 = retained_earnings / total_assets
+                x3 = ebit_ttm / total_assets
+                x4 = mcap_pit / total_liab
+                x5 = rev_ttm / total_assets
+                altman_z_score = clean_float(1.2 * x1 + 1.4 * x2 + 3.3 * x3 + 0.6 * x4 + 1.0 * x5)
+
+            # C. Beneish M-Score (8-variable earnings manipulation model)
+            if (
+                prev_ttm is not None
+                and ar is not None and prev_ttm["ar"] is not None
+                and rev_ttm is not None and rev_ttm > 0
+                and prev_ttm["rev_ttm"] is not None and prev_ttm["rev_ttm"] > 0
+                and gross_margin is not None and gross_margin > 0
+                and prev_ttm["gross_margin"] is not None and prev_ttm["gross_margin"] > 0
+                and current_assets is not None and prev_ttm["current_assets"] is not None
+                and net_ppe is not None and prev_ttm["net_ppe"] is not None
+                and total_assets is not None and total_assets > 0
+                and prev_ttm["total_assets"] is not None and prev_ttm["total_assets"] > 0
+                and da_ttm is not None and da_ttm > 0
+                and prev_ttm["da_ttm"] is not None and prev_ttm["da_ttm"] > 0
+                and sga_ttm is not None and sga_ttm > 0
+                and prev_ttm["sga_ttm"] is not None and prev_ttm["sga_ttm"] > 0
+                and total_liab is not None and prev_ttm["total_liab"] is not None
+                and ni_ttm is not None and ocf_ttm is not None
+            ):
+                dsri_num = ar / rev_ttm
+                dsri_den = prev_ttm["ar"] / prev_ttm["rev_ttm"]
+                aqi_num = 1.0 - (current_assets + net_ppe) / total_assets
+                aqi_den = 1.0 - (prev_ttm["current_assets"] + prev_ttm["net_ppe"]) / prev_ttm["total_assets"]
+                dep_cur_den = da_ttm + net_ppe
+                dep_prev_den = prev_ttm["da_ttm"] + prev_ttm["net_ppe"]
+                sgai_num = sga_ttm / rev_ttm
+                sgai_den = prev_ttm["sga_ttm"] / prev_ttm["rev_ttm"]
+                lvgi_num = total_liab / total_assets
+                lvgi_den = prev_ttm["total_liab"] / prev_ttm["total_assets"]
+
+                if (
+                    dsri_den > 0
+                    and aqi_den > 0 and aqi_num >= 0
+                    and dep_cur_den > 0 and dep_prev_den > 0
+                    and sgai_den > 0
+                    and lvgi_den > 0
+                ):
+                    dsri = dsri_num / dsri_den
+                    gmi = prev_ttm["gross_margin"] / gross_margin
+                    aqi = aqi_num / aqi_den
+                    sgi = rev_ttm / prev_ttm["rev_ttm"]
+                    depi = (prev_ttm["da_ttm"] / dep_prev_den) / (da_ttm / dep_cur_den)
+                    sgai = sgai_num / sgai_den
+                    lvgi = lvgi_num / lvgi_den
+                    tata = (ni_ttm - ocf_ttm) / total_assets
+                    beneish_m_score = clean_float(
+                        -4.84
+                        + 0.920 * dsri
+                        + 0.528 * gmi
+                        + 0.404 * aqi
+                        + 0.892 * sgi
+                        + 0.115 * depi
+                        - 0.172 * sgai
+                        + 4.679 * tata
+                        - 0.327 * lvgi
+                    )
+
+        ttm_snapshots.append(
+            {
+                "report_date": rd,
+                "roa": roa,
+                "debt_to_assets": debt_to_assets,
+                "current_ratio": current_ratio,
+                "shares": shares,
+                "gross_margin": gross_margin,
+                "asset_turnover": asset_turnover,
+                "ar": ar,
+                "rev_ttm": rev_ttm,
+                "current_assets": current_assets,
+                "net_ppe": net_ppe,
+                "total_assets": total_assets,
+                "da_ttm": da_ttm,
+                "sga_ttm": sga_ttm,
+                "total_liab": total_liab,
+            }
+        )
+
         out_rows.append(
             {
                 "symbol": symbol,
@@ -419,6 +599,9 @@ def build_metrics_for_symbol(symbol: str, sector: str, raw_rows: list[dict]) -> 
                 "dividend_payout_ratio": dividend_payout_ratio,
                 "retention_rate": retention_rate,
                 "sustainable_growth_rate": sustainable_growth_rate,
+                "piotroski_f_score": piotroski_f_score,
+                "altman_z_score": altman_z_score,
+                "beneish_m_score": beneish_m_score,
             }
         )
 
@@ -478,10 +661,10 @@ def run(symbols: list[str] | None = None):
                     symbol, report_date, filing_date, period,
                     revenue, cost_of_revenue, gross_profit, operating_income,
                     pretax_income, income_tax_expense, interest_expense,
-                    sga_expense, rd_expense, net_income, weighted_avg_shares,
-                    total_assets, current_assets, current_liabilities,
+                    depreciation_amortization, sga_expense, rd_expense, net_income, weighted_avg_shares,
+                    total_assets, total_liabilities, current_assets, current_liabilities,
                     shareholders_equity, total_debt, cash_and_equivalents,
-                    short_term_investments, accounts_receivable, inventory, net_ppe,
+                    short_term_investments, accounts_receivable, inventory, net_ppe, retained_earnings,
                     operating_cash_flow, capital_expenditure,
                     common_dividends, preferred_dividends
                 FROM fundamentals
@@ -496,10 +679,26 @@ def run(symbols: list[str] | None = None):
     for fr in fund_rows:
         grouped[fr["symbol"]].append(dict(fr))
 
+    price_map: dict[str, list[tuple[date, float]]] = {}
+    with engine.connect() as conn:
+        p_rows = conn.execute(
+            text(
+                """
+                SELECT symbol, date, close
+                FROM prices
+                WHERE symbol = ANY(:s) AND close IS NOT NULL AND close > 0
+                ORDER BY symbol, date ASC;
+                """
+            ),
+            {"s": target_syms},
+        ).fetchall()
+    for p_sym, p_dt, p_cl in p_rows:
+        price_map.setdefault(p_sym, []).append((p_dt, float(p_cl)))
+
     all_metrics: list[dict] = []
     for sym in target_syms:
         try:
-            all_metrics.extend(build_metrics_for_symbol(sym, sector_map[sym], grouped[sym]))
+            all_metrics.extend(build_metrics_for_symbol(sym, sector_map[sym], grouped[sym], price_map.get(sym)))
         except Exception as exc:
             errors.append(f"{sym}: {exc}")
 

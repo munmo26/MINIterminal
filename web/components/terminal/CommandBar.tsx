@@ -5,7 +5,7 @@ import { BookOpen, Columns2, Grid2x2, Rows2, Square, Terminal, Type } from "luci
 import { fmtCap, fmtNum, fmtPct, fmtPrice } from "@/lib/format";
 import type { LayoutMode, ModuleId, ScreenerRow } from "@/lib/types";
 
-const MODULE_IDS: ModuleId[] = ["SCR", "PX", "MET", "FIN", "PEER", "SEG"];
+const MODULE_IDS: ModuleId[] = ["SCR", "PX", "MET", "FIN", "PEER", "SEG", "COMP", "RISK", "VAL", "PORT"];
 
 interface Props {
   activeSymbol: string;

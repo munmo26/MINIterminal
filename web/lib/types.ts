@@ -1,4 +1,4 @@
-export type ModuleId = "SCR" | "PX" | "MET" | "FIN" | "PEER" | "SEG";
+export type ModuleId = "SCR" | "PX" | "MET" | "FIN" | "PEER" | "SEG" | "COMP" | "RISK" | "VAL" | "PORT";
 export type LayoutMode = "1" | "2H" | "2V" | "4Q";
 
 export interface PaneState {
@@ -73,6 +73,9 @@ export interface ScreenerRow {
   dividendPayoutRatio: number | null;
   retentionRate: number | null;
   sustainableGrowthRate: number | null;
+  piotroskiFScore: number | null;
+  altmanZScore: number | null;
+  beneishMScore: number | null;
   hasPatchedFields: boolean;
 }
 
@@ -186,6 +189,9 @@ export interface MetricHistoryRow {
   dividendPayoutRatio: number | null;
   retentionRate: number | null;
   sustainableGrowthRate: number | null;
+  piotroskiFScore: number | null;
+  altmanZScore: number | null;
+  beneishMScore: number | null;
 }
 
 export type SegmentDimension = "operating_segment" | "product" | "geography";

@@ -4,7 +4,7 @@ import { useMemo, useState } from "react";
 import { fmtCap, fmtDays, fmtNum, fmtPct, fmtPrice } from "@/lib/format";
 import type { ScreenerRow } from "@/lib/types";
 
-type ScreenerTab = "VAL" | "PROF" | "LIQ" | "EFF" | "LEV";
+type ScreenerTab = "VAL" | "PROF" | "LIQ" | "EFF" | "LEV" | "QUAL";
 
 type SortKey =
   | "symbol"
@@ -39,7 +39,10 @@ type SortKey =
   | "debtToCapital"
   | "financialLeverage"
   | "dividendPayoutRatio"
-  | "sustainableGrowthRate";
+  | "sustainableGrowthRate"
+  | "piotroskiFScore"
+  | "altmanZScore"
+  | "beneishMScore";
 
 interface Props {
   rows: ScreenerRow[];
@@ -53,6 +56,72 @@ function finCell(isFinancial: boolean, formatted: string) {
     return <span className="text-[10px] text-slate-600">FIN</span>;
   }
   return formatted;
+}
+
+function renderFScore(isFinancial: boolean, v: number | null) {
+  if (isFinancial) return <span className="text-[10px] text-slate-600">FIN</span>;
+  if (typeof v !== "number" || !Number.isFinite(v)) return <span className="text-slate-500">?</span>;
+  const n = Math.round(v);
+  const cls = n >= 7 ? "text-emerald-400" : n <= 3 ? "text-rose-400" : "text-amber-300";
+  return <span className={`font-semibold ${cls}`}>{n}/9</span>;
+}
+
+function renderZScore(isFinancial: boolean, v: number | null) {
+  if (isFinancial) return <span className="text-[10px] text-slate-600">FIN</span>;
+  if (typeof v !== "number" || !Number.isFinite(v)) return <span className="text-slate-500">?</span>;
+  const cls = v > 2.99 ? "text-emerald-400" : v < 1.81 ? "text-rose-400" : "text-amber-300";
+  return <span className={`font-semibold ${cls}`}>{v.toFixed(2)}</span>;
+}
+
+function renderZZone(isFinancial: boolean, v: number | null) {
+  if (isFinancial) return <span className="text-[10px] text-slate-600">FIN</span>;
+  if (typeof v !== "number" || !Number.isFinite(v)) return <span className="text-slate-500">?</span>;
+  if (v > 2.99) {
+    return (
+      <span className="rounded border border-emerald-500/40 bg-emerald-500/10 px-1.5 py-0.5 text-[9px] text-emerald-300">
+        SAFE
+      </span>
+    );
+  }
+  if (v < 1.81) {
+    return (
+      <span className="rounded border border-rose-500/40 bg-rose-500/10 px-1.5 py-0.5 text-[9px] text-rose-300">
+        DISTRESS
+      </span>
+    );
+  }
+  return (
+    <span className="rounded border border-amber-500/40 bg-amber-500/10 px-1.5 py-0.5 text-[9px] text-amber-300">
+      GREY
+    </span>
+  );
+}
+
+function renderMScore(isFinancial: boolean, v: number | null) {
+  if (isFinancial) return <span className="text-[10px] text-slate-600">FIN</span>;
+  if (typeof v !== "number" || !Number.isFinite(v)) return <span className="text-slate-500">?</span>;
+  const cls = v < -1.78 ? "text-emerald-400" : "text-rose-400";
+  return <span className={`font-semibold ${cls}`}>{v.toFixed(2)}</span>;
+}
+
+function renderMFlag(isFinancial: boolean, v: number | null) {
+  if (isFinancial) return <span className="text-[10px] text-slate-600">FIN</span>;
+  if (typeof v !== "number" || !Number.isFinite(v)) return <span className="text-slate-500">?</span>;
+  if (v < -1.78) {
+    return (
+      <span className="rounded border border-emerald-500/40 bg-emerald-500/10 px-1.5 py-0.5 text-[9px] text-emerald-300">
+        CLEAN
+      </span>
+    );
+  }
+  return (
+    <span
+      title="M-Score >= -1.78 signals elevated earnings manipulation risk or rapid revenue growth (high SGI)"
+      className="rounded border border-rose-500/40 bg-rose-500/10 px-1.5 py-0.5 text-[9px] text-rose-300"
+    >
+      FLAG
+    </span>
+  );
 }
 
 export default function ScreenerPane({
@@ -121,6 +190,7 @@ export default function ScreenerPane({
     { id: "LIQ", label: "LIQUIDITY" },
     { id: "EFF", label: "EFFICIENCY" },
     { id: "LEV", label: "LEVERAGE & DIV" },
+    { id: "QUAL", label: "QUALITY" },
   ];
 
   return (
@@ -259,6 +329,18 @@ export default function ScreenerPane({
                   <th className="cursor-pointer px-2 py-1.5 text-right hover:text-amber-300" onClick={() => toggleSort("sustainableGrowthRate")}>SGR {arrow("sustainableGrowthRate")}</th>
                 </>
               )}
+
+              {tab === "QUAL" && (
+                <>
+                  <th title="Piotroski F-Score (0-9 fundamental strength)" className="cursor-pointer px-2 py-1.5 text-right hover:text-amber-300" onClick={() => toggleSort("piotroskiFScore")}>F-SCORE {arrow("piotroskiFScore")}</th>
+                  <th title="Altman Z-Score (PIT solvency; >2.99 Safe, <1.81 Distress)" className="cursor-pointer px-2 py-1.5 text-right hover:text-amber-300" onClick={() => toggleSort("altmanZScore")}>Z-SCORE {arrow("altmanZScore")}</th>
+                  <th className="px-2 py-1.5 text-center">Z-ZONE</th>
+                  <th title="Beneish M-Score (<-1.78 Clean, >=-1.78 Flag)" className="cursor-pointer px-2 py-1.5 text-right hover:text-amber-300" onClick={() => toggleSort("beneishMScore")}>M-SCORE {arrow("beneishMScore")}</th>
+                  <th className="px-2 py-1.5 text-center">M-STATUS</th>
+                  <th className="cursor-pointer px-2 py-1.5 text-right hover:text-amber-300" onClick={() => toggleSort("roic")}>ROIC {arrow("roic")}</th>
+                  <th className="cursor-pointer px-2 py-1.5 text-right hover:text-amber-300" onClick={() => toggleSort("fcfYield")}>FCF YLD {arrow("fcfYield")}</th>
+                </>
+              )}
             </tr>
           </thead>
           <tbody className="divide-y divide-[#1A2029]">
@@ -351,6 +433,18 @@ export default function ScreenerPane({
                       <td className="whitespace-nowrap px-2 py-1 text-right text-slate-200">{fmtNum(r.financialLeverage, "x")}</td>
                       <td className="whitespace-nowrap px-2 py-1 text-right text-slate-200">{fmtPct(r.dividendPayoutRatio)}</td>
                       <td className="whitespace-nowrap px-2 py-1 text-right text-emerald-400">{fmtPct(r.sustainableGrowthRate)}</td>
+                    </>
+                  )}
+
+                  {tab === "QUAL" && (
+                    <>
+                      <td className="whitespace-nowrap px-2 py-1 text-right">{renderFScore(r.isFinancial, r.piotroskiFScore)}</td>
+                      <td className="whitespace-nowrap px-2 py-1 text-right">{renderZScore(r.isFinancial, r.altmanZScore)}</td>
+                      <td className="whitespace-nowrap px-2 py-1 text-center">{renderZZone(r.isFinancial, r.altmanZScore)}</td>
+                      <td className="whitespace-nowrap px-2 py-1 text-right">{renderMScore(r.isFinancial, r.beneishMScore)}</td>
+                      <td className="whitespace-nowrap px-2 py-1 text-center">{renderMFlag(r.isFinancial, r.beneishMScore)}</td>
+                      <td className="whitespace-nowrap px-2 py-1 text-right text-sky-300">{finCell(r.isFinancial, fmtPct(r.roic))}</td>
+                      <td className="whitespace-nowrap px-2 py-1 text-right text-slate-200">{finCell(r.isFinancial, fmtPct(r.fcfYield))}</td>
                     </>
                   )}
                 </tr>

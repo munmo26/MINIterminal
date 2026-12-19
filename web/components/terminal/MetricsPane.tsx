@@ -5,7 +5,7 @@ import { fmtCap, fmtDays, fmtNum, fmtPct, fmtPrice } from "@/lib/format";
 import type { MetricHistoryRow, SymbolBundle } from "@/lib/types";
 
 type MetView = "SNAPSHOT" | "HISTORY";
-type HistGroup = "ALL" | "MARGINS" | "RETURNS" | "LIQ_LEV" | "EFFICIENCY";
+type HistGroup = "ALL" | "MARGINS" | "RETURNS" | "LIQ_LEV" | "EFFICIENCY" | "QUALITY";
 
 interface Props {
   bundle: SymbolBundle;
@@ -22,7 +22,7 @@ interface HistoryRowSpec {
   label: string;
   key: keyof MetricHistoryRow;
   group: Exclude<HistGroup, "ALL">;
-  kind: "pct" | "x" | "x1" | "days" | "price" | "cap";
+  kind: "pct" | "x" | "x1" | "days" | "price" | "cap" | "int9" | "score";
   finExempt?: boolean;
 }
 
@@ -70,9 +70,15 @@ const HISTORY_SPECS: HistoryRowSpec[] = [
   { label: "FCF (TTM)", key: "fcfTtm", group: "EFFICIENCY", kind: "cap", finExempt: true },
   { label: "FCFF (TTM)", key: "fcffTtm", group: "EFFICIENCY", kind: "cap", finExempt: true },
   { label: "CapEx / OCF", key: "capexToOcf", group: "EFFICIENCY", kind: "pct", finExempt: true },
+  // Quality & Distress Scores
+  { label: "Piotroski F-Score", key: "piotroskiFScore", group: "QUALITY", kind: "int9", finExempt: true },
+  { label: "Altman Z-Score", key: "altmanZScore", group: "QUALITY", kind: "score", finExempt: true },
+  { label: "Beneish M-Score", key: "beneishMScore", group: "QUALITY", kind: "score", finExempt: true },
 ];
 
 function formatByKind(v: number | null, kind: HistoryRowSpec["kind"]): string {
+  if (kind === "int9") return v === null ? "?" : `${Math.round(v)}/9`;
+  if (kind === "score") return fmtNum(v, "", 2);
   switch (kind) {
     case "pct":
       return fmtPct(v);
@@ -252,6 +258,71 @@ export default function MetricsPane({ bundle }: Props) {
         },
       ],
     },
+    {
+      title: "QUALITY & DISTRESS SCORES",
+      items: [
+        {
+          label: "Piotroski F-Score (0-9)",
+          value:
+            typeof latestMet.piotroskiFScore === "number" &&
+            Number.isFinite(latestMet.piotroskiFScore)
+              ? `${Math.round(latestMet.piotroskiFScore)}/9`
+              : "?",
+          tone:
+            typeof latestMet.piotroskiFScore !== "number" ||
+            !Number.isFinite(latestMet.piotroskiFScore)
+              ? "muted"
+              : latestMet.piotroskiFScore >= 7
+                ? "pos"
+                : latestMet.piotroskiFScore <= 3
+                  ? "neg"
+                  : "default",
+          finExempt: true,
+        },
+        {
+          label: "Altman Z-Score (PIT)",
+          value:
+            typeof latestMet.altmanZScore === "number" &&
+            Number.isFinite(latestMet.altmanZScore)
+              ? `${latestMet.altmanZScore.toFixed(2)} (${
+                  latestMet.altmanZScore > 2.99
+                    ? "SAFE"
+                    : latestMet.altmanZScore < 1.81
+                      ? "DISTRESS"
+                      : "GREY"
+                })`
+              : "?",
+          tone:
+            typeof latestMet.altmanZScore !== "number" ||
+            !Number.isFinite(latestMet.altmanZScore)
+              ? "muted"
+              : latestMet.altmanZScore > 2.99
+                ? "pos"
+                : latestMet.altmanZScore < 1.81
+                  ? "neg"
+                  : "default",
+          finExempt: true,
+        },
+        {
+          label: "Beneish M-Score",
+          value:
+            typeof latestMet.beneishMScore === "number" &&
+            Number.isFinite(latestMet.beneishMScore)
+              ? `${latestMet.beneishMScore.toFixed(2)} (${
+                  latestMet.beneishMScore < -1.78 ? "CLEAN" : "FLAG"
+                })`
+              : "?",
+          tone:
+            typeof latestMet.beneishMScore !== "number" ||
+            !Number.isFinite(latestMet.beneishMScore)
+              ? "muted"
+              : latestMet.beneishMScore < -1.78
+                ? "pos"
+                : "neg",
+          finExempt: true,
+        },
+      ],
+    },
   ];
 
   const histTabs: { id: HistGroup; label: string }[] = [
@@ -260,6 +331,7 @@ export default function MetricsPane({ bundle }: Props) {
     { id: "RETURNS", label: "RETURNS" },
     { id: "LIQ_LEV", label: "LIQ & LEV" },
     { id: "EFFICIENCY", label: "EFFICIENCY" },
+    { id: "QUALITY", label: "QUALITY" },
   ];
 
   return (
@@ -468,13 +540,20 @@ export default function MetricsPane({ bundle }: Props) {
                   {historyCols.map((c) => {
                     const raw = c[spec.key];
                     const num = typeof raw === "number" ? raw : null;
-                    const neg = num !== null && num < 0;
+                    let toneCls = num !== null && num < 0 ? "text-rose-400" : "text-slate-200";
+                    if (num !== null) {
+                      if (spec.key === "piotroskiFScore") {
+                        toneCls = num >= 7 ? "text-emerald-400" : num <= 3 ? "text-rose-400" : "text-amber-300";
+                      } else if (spec.key === "altmanZScore") {
+                        toneCls = num > 2.99 ? "text-emerald-400" : num < 1.81 ? "text-rose-400" : "text-amber-300";
+                      } else if (spec.key === "beneishMScore") {
+                        toneCls = num < -1.78 ? "text-emerald-400" : "text-rose-400";
+                      }
+                    }
                     return (
                       <td
                         key={`${spec.key}-${c.reportDate}`}
-                        className={`whitespace-nowrap px-2 py-1 text-right ${
-                          neg ? "text-rose-400" : "text-slate-200"
-                        }`}
+                        className={`whitespace-nowrap px-2 py-1 text-right ${toneCls}`}
                       >
                         {formatByKind(num, spec.kind)}
                       </td>

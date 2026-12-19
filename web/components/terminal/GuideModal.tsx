@@ -138,7 +138,7 @@ export default function GuideModal({ open, onClose }: Props) {
 
           <section className="rounded border border-[#232A34] bg-[#0B0E13] p-3">
             <h3 className="mb-1.5 font-mono text-xs font-semibold text-amber-400">
-              4. SIX CORE MODULES
+              4. CORE MODULES
             </h3>
             <div className="space-y-2">
               <div>
@@ -199,6 +199,50 @@ export default function GuideModal({ open, onClose }: Props) {
                 breakdowns across the S{"&"}P 100 universe showing segment revenue mix, operating
                 profit/loss bars, segment margins, YoY growth, multi-year <code>HISTORY</code>{" "}
                 matrix, and explicit reconciliation badges.
+              </div>
+              <div>
+                <span className="rounded bg-amber-500 px-1.5 py-0.5 font-mono text-[10px] font-bold text-slate-950">
+                  COMP
+                </span>{" "}
+                <strong>Multi-Stock Comparison {"&"} Ratio:</strong> Compare up to 5 S{"&"}P 100
+                stocks normalized to <code>BASE 100</code> or cumulative <code>RET %</code> (using
+                dividend-adjusted <code>ADJ</code> or <code>CLOSE</code> prices), switch to{" "}
+                <code>RATIO A/B</code> relative-strength bands (<code>P25 / MED / P75</code>), and
+                inspect aligned CAGR, volatility, and max drawdown.
+              </div>
+              <div>
+                <span className="rounded bg-amber-500 px-1.5 py-0.5 font-mono text-[10px] font-bold text-slate-950">
+                  RISK
+                </span>{" "}
+                <strong>Quantitative Risk, Tail VaR/ES {"&"} Correlation:</strong> Realized
+                annualized volatility, Sharpe/Sortino (explicit user <code>Rf%</code>), underwater{" "}
+                <code>DRAWDOWN</code> curve with recovery duration, empirical historical{" "}
+                <code>1D VaR / ES (95% & 99%)</code>, sample skewness/excess kurtosis,{" "}
+                <code>ROLL VOL</code>, pairwise <code>ROLL BETA</code>, and a live Pearson
+                correlation matrix across S{"&"}P 100 tickers.
+              </div>
+              <div>
+                <span className="rounded bg-amber-500 px-1.5 py-0.5 font-mono text-[10px] font-bold text-slate-950">
+                  VAL
+                </span>{" "}
+                <strong>DCF Valuation {"&"} Reverse DCF:</strong> Two-stage enterprise DCF
+                anchored to real SEC <code>FCFF TTM</code>, <code>FCF TTM</code>, or{" "}
+                <code>3Y AVG FCF</code> and live Net Debt bridges, with a Bottom-Up WACC helper,
+                Gordon Growth / Exit Multiple 5{"?"}5 sensitivity matrix, and bisection{" "}
+                <code>Reverse DCF</code> compared against historical SEC CAGRs (Justified P/B model
+                for Financials).
+              </div>
+              <div>
+                <span className="rounded bg-amber-500 px-1.5 py-0.5 font-mono text-[10px] font-bold text-slate-950">
+                  PORT
+                </span>{" "}
+                <strong>Portfolio Analytics {"&"} Backtest:</strong> Build persistent custom
+                portfolios/watchlists (saved locally) with weighted harmonic <code>P/E</code>{" "}
+                {"&"} <code>P/B</code>, weighted <code>ROIC / FCF Yield / F-Score / Z-Score</code>,
+                GICS sector allocation, variance-based risk attribution, diversification ratio, and
+                historical backtesting (<code>B&amp;H</code>, <code>MONTHLY</code>,{" "}
+                <code>DAILY</code> rebalance) against equal-weight <code>1/N</code> or any S{"&"}P
+                100 reference ticker.
               </div>
             </div>
           </section>

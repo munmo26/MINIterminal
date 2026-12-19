@@ -258,6 +258,12 @@ INSTANT_TAGS = {
         ],
         "USD",
     ),
+    "retained_earnings": (
+        [
+            "RetainedEarningsAccumulatedDeficit",
+        ],
+        "USD",
+    ),
 }
 
 CORE_FILING_TAGS = [
@@ -1310,6 +1316,7 @@ def parse_sec_fundamentals(
             "accounts_receivable": inst["accounts_receivable"].get(dt),
             "inventory": inst["inventory"].get(dt),
             "net_ppe": inst["net_ppe"].get(dt),
+            "retained_earnings": inst["retained_earnings"].get(dt),
         }
 
     additive_metrics = [
@@ -1498,6 +1505,7 @@ def parse_sec_fundamentals(
                 "accounts_receivable": None if is_financial else bal["accounts_receivable"],
                 "inventory": None if is_financial else bal["inventory"],
                 "net_ppe": bal["net_ppe"],
+                "retained_earnings": bal["retained_earnings"],
                 "operating_cash_flow": fv["operating_cash_flow"],
                 "capital_expenditure": capex,
                 "common_dividends": fv["common_dividends"],
@@ -1551,7 +1559,7 @@ def upsert_fundamentals(conn, rows: list[dict]) -> int:
         "net_income", "ebitda", "eps", "weighted_avg_shares",
         "total_assets", "current_assets", "total_liabilities", "current_liabilities",
         "shareholders_equity", "total_debt", "cash_and_equivalents",
-        "short_term_investments", "accounts_receivable", "inventory", "net_ppe",
+        "short_term_investments", "accounts_receivable", "inventory", "net_ppe", "retained_earnings",
         "operating_cash_flow", "capital_expenditure",
         "common_dividends", "preferred_dividends",
     ]

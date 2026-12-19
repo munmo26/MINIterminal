@@ -17,4 +17,15 @@ def get_engine():
     elif db_url.startswith("postgresql://"):
         db_url = db_url.replace("postgresql://", "postgresql+psycopg2://", 1)
 
-    return create_engine(db_url, pool_pre_ping=True)
+    return create_engine(
+        db_url,
+        pool_pre_ping=True,
+        pool_recycle=240,
+        connect_args={
+            "keepalives": 1,
+            "keepalives_idle": 30,
+            "keepalives_interval": 10,
+            "keepalives_count": 5,
+            "connect_timeout": 15,
+        },
+    )

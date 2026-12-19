@@ -275,6 +275,18 @@ def init_db():
         END $$;
         """,
         """
+        ALTER TABLE fundamentals ADD COLUMN IF NOT EXISTS retained_earnings DOUBLE PRECISION;
+        """,
+        """
+        ALTER TABLE fundamental_metrics ADD COLUMN IF NOT EXISTS piotroski_f_score INT;
+        """,
+        """
+        ALTER TABLE fundamental_metrics ADD COLUMN IF NOT EXISTS altman_z_score DOUBLE PRECISION;
+        """,
+        """
+        ALTER TABLE fundamental_metrics ADD COLUMN IF NOT EXISTS beneish_m_score DOUBLE PRECISION;
+        """,
+        """
         CREATE TABLE IF NOT EXISTS company_segments (
             symbol TEXT NOT NULL REFERENCES companies(symbol) ON DELETE CASCADE,
             report_date DATE NOT NULL,

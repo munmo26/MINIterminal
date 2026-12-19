@@ -87,6 +87,9 @@ export async function getScreenerData(): Promise<ScreenerPayload> {
       fm.dividend_payout_ratio,
       fm.retention_rate,
       fm.sustainable_growth_rate,
+      fm.piotroski_f_score,
+      fm.altman_z_score,
+      fm.beneish_m_score,
       (pt.symbol IS NOT NULL) AS has_patched_fields
     FROM companies c
     CROSS JOIN LATERAL (
@@ -178,6 +181,9 @@ export async function getScreenerData(): Promise<ScreenerPayload> {
       dividendPayoutRatio: toNum(r.dividend_payout_ratio),
       retentionRate: toNum(r.retention_rate),
       sustainableGrowthRate: toNum(r.sustainable_growth_rate),
+      piotroskiFScore: toNum(r.piotroski_f_score),
+      altmanZScore: toNum(r.altman_z_score),
+      beneishMScore: toNum(r.beneish_m_score),
       hasPatchedFields: Boolean(r.has_patched_fields),
     };
   });
@@ -263,7 +269,8 @@ export async function getSymbolBundle(rawSymbol: string): Promise<SymbolBundle |
         asset_turnover, cash_turnover, receivables_turnover, dso,
         inventory_turnover, doh, working_capital_turnover, fixed_asset_turnover,
         bvps, fcf_ttm, fcff_ttm, fcf_margin, capex_to_ocf,
-        dividend_payout_ratio, retention_rate, sustainable_growth_rate
+        dividend_payout_ratio, retention_rate, sustainable_growth_rate,
+        piotroski_f_score, altman_z_score, beneish_m_score
       FROM fundamental_metrics
       WHERE symbol = ${sym}
       ORDER BY report_date DESC;
@@ -391,6 +398,9 @@ export async function getSymbolBundle(rawSymbol: string): Promise<SymbolBundle |
     dividendPayoutRatio: toNum(r.dividend_payout_ratio),
     retentionRate: toNum(r.retention_rate),
     sustainableGrowthRate: toNum(r.sustainable_growth_rate),
+    piotroskiFScore: toNum(r.piotroski_f_score),
+    altmanZScore: toNum(r.altman_z_score),
+    beneishMScore: toNum(r.beneish_m_score),
   }));
 
   const segments: SegmentRow[] = segmentRaw.map((r) => {

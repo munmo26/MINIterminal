@@ -11,6 +11,10 @@ const MODULES: { id: ModuleId; title: string }[] = [
   { id: "FIN", title: "Financial Statements" },
   { id: "PEER", title: "Sector Relative Value" },
   { id: "SEG", title: "Operating Segments, Products & Geography" },
+  { id: "COMP", title: "Multi-Stock Comparison & Price Ratio" },
+  { id: "RISK", title: "Risk Analytics, Tail VaR/ES, Rolling Beta & Correlation" },
+  { id: "VAL", title: "DCF Valuation, 5x5 Sensitivity Matrix & Reverse DCF" },
+  { id: "PORT", title: "Portfolio Analytics, GICS Allocation, Risk & Backtest" },
 ];
 
 interface Props {
@@ -67,14 +71,14 @@ export default function PaneFrame({
             : "border-[#232A34] bg-[#11151B]"
         }`}
       >
-        <div className="flex min-w-0 items-center gap-1">
+        <div className="flex min-w-0 items-center gap-1 overflow-x-auto">
           {MODULES.map((m) => (
             <button
               key={m.id}
               type="button"
               title={m.title}
               onClick={() => onModuleChange(m.id)}
-              className={`rounded px-1.5 py-0.5 font-mono text-[11px] font-semibold transition-colors ${
+              className={`shrink-0 rounded px-1.5 py-0.5 font-mono text-[11px] font-semibold transition-colors ${
                 pane.module === m.id
                   ? "bg-amber-500 text-slate-950"
                   : "text-slate-400 hover:bg-[#1E2633] hover:text-slate-100"
