@@ -319,6 +319,27 @@ def init_db():
             END IF;
         END $$;
         """,
+        """
+        CREATE TABLE IF NOT EXISTS macro_rates (
+            series_id TEXT NOT NULL,
+            obs_date DATE NOT NULL,
+            value DOUBLE PRECISION NOT NULL,
+            updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+            PRIMARY KEY (series_id, obs_date)
+        );
+        """,
+        """
+        CREATE INDEX IF NOT EXISTS idx_macro_rates_series_date
+            ON macro_rates (series_id, obs_date DESC);
+        """,
+        """
+        DO $$
+        BEGIN
+            IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'web_readonly') THEN
+                GRANT SELECT ON macro_rates TO web_readonly;
+            END IF;
+        END $$;
+        """,
     ]
 
     with engine.begin() as conn:
@@ -350,7 +371,7 @@ def init_db():
                 SELECT tablename, indexname
                 FROM pg_indexes
                 WHERE schemaname = 'public'
-                  AND tablename IN ('companies', 'prices', 'fundamentals', 'fundamental_ratios', 'fundamental_metrics', 'company_segments')
+                  AND tablename IN ('companies', 'prices', 'fundamentals', 'fundamental_ratios', 'fundamental_metrics', 'company_segments', 'macro_rates')
                 ORDER BY tablename, indexname;
                 """
             )

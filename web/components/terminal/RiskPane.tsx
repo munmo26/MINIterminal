@@ -11,7 +11,7 @@ import {
   createChart,
   type Time,
 } from "lightweight-charts";
-import type { DailySeriesPoint, ScreenerRow, SymbolBundle } from "@/lib/types";
+import type { DailySeriesPoint, ScreenerRow, SymbolBundle , MacroSnapshot } from "@/lib/types";
 
 type ChartMode = "DRAWDOWN" | "ROLL_VOL" | "ROLL_BETA";
 type PriceBasis = "ADJ" | "CLOSE";
@@ -24,6 +24,7 @@ interface Props {
   validSymbols: Set<string>;
   bundles: Record<string, SymbolBundle>;
   bundleErrors: Record<string, string>;
+  macroSnapshot?: MacroSnapshot;
   monoFontFamily?: string;
   onRequestSymbols: (symbols: string[]) => void;
 }
@@ -183,6 +184,7 @@ export default function RiskPane({
   validSymbols,
   bundles,
   bundleErrors,
+  macroSnapshot,
   monoFontFamily,
   onRequestSymbols,
 }: Props) {
@@ -193,7 +195,10 @@ export default function RiskPane({
   const [basis, setBasis] = useState<PriceBasis>("ADJ");
   const [range, setRange] = useState<TimeRange>("3Y");
   const [rollWindow, setRollWindow] = useState<RollWindow>(63);
-  const [rfInput, setRfInput] = useState("0.0");
+  const live3m = macroSnapshot?.latest?.DGS3MO ?? null;
+  const [rfInput, setRfInput] = useState(() =>
+    live3m && Number.isFinite(live3m.value) ? live3m.value.toFixed(2) : "0.0"
+  );
   const [basketBySym, setBasketBySym] = useState<Record<string, string[]>>({});
   const [refBySym, setRefBySym] = useState<Record<string, string>>({});
   const [addInput, setAddInput] = useState("");
@@ -759,7 +764,7 @@ export default function RiskPane({
             title="Annual risk-free rate (%) used for Sharpe & Sortino. Defaults to 0.0% (no hardcoded assumption)."
             className="flex items-center gap-1 rounded border border-[#232A34] bg-[#07090C] px-1.5 py-0.5 text-slate-400"
           >
-            <span>Rf%</span>
+            <span title={live3m ? `Defaulted to live US 3M T-Bill DGS3MO (${live3m.value.toFixed(2)}% on ${live3m.date})` : "Annual Risk-Free Rate (%)"}>Rf%{live3m ? " 3M" : ""}</span>
             <input
               type="number"
               step="0.25"

@@ -1,4 +1,4 @@
-export type ModuleId = "SCR" | "PX" | "MET" | "FIN" | "PEER" | "SEG" | "COMP" | "RISK" | "VAL" | "PORT";
+export type ModuleId = "SCR" | "PX" | "MET" | "FIN" | "PEER" | "SEG" | "COMP" | "RISK" | "VAL" | "PORT" | "CRV";
 export type LayoutMode = "1" | "2H" | "2V" | "4Q";
 
 export interface PaneState {
@@ -79,10 +79,32 @@ export interface ScreenerRow {
   hasPatchedFields: boolean;
 }
 
+export interface MacroLatestEntry {
+  value: number;
+  date: string;
+}
+
+export interface MacroSnapshot {
+  latest: Record<string, MacroLatestEntry>;
+  asOfDate: string | null;
+}
+
+export interface MacroRatePoint {
+  date: string;
+  value: number;
+}
+
+export interface MacroHistoryPayload {
+  series: Record<string, MacroRatePoint[]>;
+  asOfDate: string | null;
+  fetchedAt: string;
+}
+
 export interface ScreenerPayload {
   rows: ScreenerRow[];
   sectors: string[];
   latestCalcDate: string | null;
+  macroSnapshot?: MacroSnapshot;
   fetchedAt: string;
 }
 

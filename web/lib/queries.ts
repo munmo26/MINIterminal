@@ -4,6 +4,10 @@ import { sql } from "@/lib/db";
 import type {
   DailySeriesPoint,
   FundamentalStatementRow,
+  MacroHistoryPayload,
+  MacroLatestEntry,
+  MacroRatePoint,
+  MacroSnapshot,
   MetricHistoryRow,
   ScreenerPayload,
   ScreenerRow,
@@ -194,10 +198,36 @@ export async function getScreenerData(): Promise<ScreenerPayload> {
     null
   );
 
+  const macroLatestRaw = await sql`
+    SELECT DISTINCT ON (series_id)
+      series_id,
+      TO_CHAR(obs_date, 'YYYY-MM-DD') AS obs_date,
+      value
+    FROM macro_rates
+    ORDER BY series_id, obs_date DESC;
+  `;
+
+  const latestMacro: Record<string, MacroLatestEntry> = {};
+  let macroAsOf: string | null = null;
+  for (const mr of macroLatestRaw) {
+    const val = toNum(mr.value);
+    const dt = mr.obs_date ? String(mr.obs_date) : null;
+    const sid = mr.series_id ? String(mr.series_id) : null;
+    if (sid && dt && val !== null) {
+      latestMacro[sid] = { value: val, date: dt };
+      if (macroAsOf === null || dt > macroAsOf) macroAsOf = dt;
+    }
+  }
+  const macroSnapshot: MacroSnapshot = {
+    latest: latestMacro,
+    asOfDate: macroAsOf,
+  };
+
   return {
     rows,
     sectors,
     latestCalcDate,
+    macroSnapshot,
     fetchedAt: new Date().toISOString(),
   };
 }
@@ -435,6 +465,40 @@ export async function getSymbolBundle(rawSymbol: string): Promise<SymbolBundle |
     fundamentals,
     metrics,
     segments,
+    fetchedAt: new Date().toISOString(),
+  };
+}
+
+export async function getMacroRatesHistory(): Promise<MacroHistoryPayload> {
+  "use cache";
+  cacheLife("hours");
+  cacheTag("market-data", "macro-rates");
+
+  const raw = await sql`
+    SELECT
+      series_id,
+      TO_CHAR(obs_date, 'YYYY-MM-DD') AS obs_date,
+      value
+    FROM macro_rates
+    ORDER BY series_id ASC, obs_date ASC;
+  `;
+
+  const series: Record<string, MacroRatePoint[]> = {};
+  let asOfDate: string | null = null;
+
+  for (const r of raw) {
+    const sid = String(r.series_id);
+    const dt = String(r.obs_date);
+    const val = toNum(r.value);
+    if (val === null) continue;
+    if (!series[sid]) series[sid] = [];
+    series[sid].push({ date: dt, value: val });
+    if (asOfDate === null || dt > asOfDate) asOfDate = dt;
+  }
+
+  return {
+    series,
+    asOfDate,
     fetchedAt: new Date().toISOString(),
   };
 }

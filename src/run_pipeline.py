@@ -52,6 +52,11 @@ def main():
         price_cmd.append("--full-refresh")
     steps.append(("Fetch Daily Prices (Yahoo)", price_cmd))
 
+    macro_cmd = [py, "-m", "src.fetch_macro_fred", "--save", "--quiet"]
+    if args.mode == "full":
+        macro_cmd.append("--force")
+    steps.append(("Fetch US Treasury & Macro Rates (FRED)", macro_cmd))
+
     if args.mode in ("daily", "full"):
         sec_cmd = [py, "-m", "src.fetch_fundamentals_sec", "--save", "--sp100"]
         fb_cmd = [py, "-m", "src.fetch_fundamentals_fallback"]

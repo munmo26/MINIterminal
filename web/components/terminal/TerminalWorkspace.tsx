@@ -7,6 +7,7 @@ import CompPane from "@/components/terminal/CompPane";
 import RiskPane from "@/components/terminal/RiskPane";
 import ValPane from "@/components/terminal/ValPane";
 import PortPane from "@/components/terminal/PortPane";
+import CrvPane from "@/components/terminal/CrvPane";
 import FinancialsPane from "@/components/terminal/FinancialsPane";
 import FontSettingsModal from "@/components/terminal/FontSettingsModal";
 import GuideModal from "@/components/terminal/GuideModal";
@@ -208,6 +209,15 @@ function TerminalWorkspaceClient({ initialData }: Props) {
       );
     }
 
+    if (pane.module === "CRV") {
+      return (
+        <CrvPane
+          initialSnapshot={initialData.macroSnapshot}
+          monoFontFamily={canvasMonoFont}
+        />
+      );
+    }
+
     if (pane.module === "PEER") {
       return (
         <PeerPane
@@ -272,6 +282,7 @@ function TerminalWorkspaceClient({ initialData }: Props) {
       return (
         <RiskPane
           bundle={bundle}
+          macroSnapshot={initialData.macroSnapshot}
           rows={initialData.rows}
           validSymbols={validSymbols}
           bundles={bundles}
@@ -283,13 +294,14 @@ function TerminalWorkspaceClient({ initialData }: Props) {
     }
 
     if (pane.module === "VAL") {
-      return <ValPane bundle={bundle} />;
+      return <ValPane bundle={bundle} macroSnapshot={initialData.macroSnapshot} />;
     }
 
     if (pane.module === "PORT") {
       return (
         <PortPane
           activeSymbol={pane.symbol}
+          macroSnapshot={initialData.macroSnapshot}
           rows={initialData.rows}
           validSymbols={validSymbols}
           bundles={bundles}

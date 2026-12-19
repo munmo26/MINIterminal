@@ -244,6 +244,17 @@ export default function GuideModal({ open, onClose }: Props) {
                 <code>DAILY</code> rebalance) against equal-weight <code>1/N</code> or any S{"&"}P
                 100 reference ticker.
               </div>
+              <div>
+                <span className="rounded bg-amber-500 px-1.5 py-0.5 font-mono text-[10px] font-bold text-slate-950">
+                  CRV
+                </span>{" "}
+                <strong>US Treasury Yield Curve {"&"} Macro Rates:</strong> Live 9-tenor US
+                Treasury curve (<code>1M</code>?<code>30Y</code>) with 1M/3M/1Y shift overlays,
+                recession spreads (<code>10Y-2Y</code>, <code>10Y-3M</code>), real 10Y yield (
+                <code>DGS10 ? T10YIE</code>), Fed Funds, and US HY OAS from Neon. Automatically
+                seeds live <code>DGS3MO</code> into <code>RISK</code>/<code>PORT</code> and{" "}
+                <code>DGS10</code> into <code>VAL</code>.
+              </div>
             </div>
           </section>
 

@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { fmtCap, fmtNum, fmtPct, fmtPrice } from "@/lib/format";
-import type { FundamentalStatementRow, SymbolBundle } from "@/lib/types";
+import type { FundamentalStatementRow, MacroSnapshot, SymbolBundle } from "@/lib/types";
 
 type CfBasis = "FCFF_TTM" | "FCF_TTM" | "FCF_3Y_AVG";
 type TerminalMethod = "GORDON" | "MULTIPLE";
@@ -56,6 +56,7 @@ interface ReverseDcfResult {
 
 interface Props {
   bundle: SymbolBundle;
+  macroSnapshot?: MacroSnapshot;
 }
 
 function clamp(v: number, lo: number, hi: number): number {
@@ -248,7 +249,8 @@ function solveReverseDcf(params: {
   return { status: "OK", impliedGrowth: (lo + hi) / 2 };
 }
 
-export default function ValPane({ bundle }: Props) {
+export default function ValPane({ bundle, macroSnapshot }: Props) {
+  const live10y = macroSnapshot?.latest?.DGS10 ?? null;
   const sym = bundle.company.symbol;
   const [overridesBySym, setOverridesBySym] = useState<Record<string, ValUserOverrides>>({});
   const [showWaccHelper, setShowWaccHelper] = useState(false);
@@ -616,10 +618,11 @@ export default function ValPane({ bundle }: Props) {
   const exitMultiple = parseFinite(exitMultStr, defaultExitMult);
 
   // Bottom-Up WACC calculation (explicit CAPM assumptions + real SEC debt/tax weights)
-  const rfStr = overrides.rfPct ?? "4.25";
+  const defaultRfNum = live10y && Number.isFinite(live10y.value) ? live10y.value : 4.25;
+  const rfStr = overrides.rfPct ?? defaultRfNum.toFixed(2);
   const erpStr = overrides.erpPct ?? "5.00";
   const betaStr = overrides.beta ?? "1.00";
-  const rf = parseFinite(rfStr, 4.25) / 100;
+  const rf = parseFinite(rfStr, defaultRfNum) / 100;
   const erp = parseFinite(erpStr, 5.0) / 100;
   const beta = parseFinite(betaStr, 1.0);
   const keCalc = rf + beta * erp;
@@ -761,6 +764,16 @@ export default function ValPane({ bundle }: Props) {
         </div>
 
         <div className="flex items-center gap-1.5">
+          {live10y && (
+            <button
+              type="button"
+              title={`Live US 10Y Treasury DGS10 (${live10y.value.toFixed(2)}% on ${live10y.date}) ? click to apply bottom-up WACC ${(computedWacc * 100).toFixed(2)}%`}
+              onClick={() => patchOverrides({ waccPct: (computedWacc * 100).toFixed(2) })}
+              className="rounded border border-amber-500/30 bg-amber-500/10 px-1.5 py-0.5 text-amber-200 hover:bg-amber-500/20"
+            >
+              10Y {live10y.value.toFixed(2)}% ? WACC {(computedWacc * 100).toFixed(1)}%
+            </button>
+          )}
           <button
             type="button"
             onClick={() => setShowWaccHelper((v) => !v)}
@@ -906,7 +919,13 @@ export default function ValPane({ bundle }: Props) {
               </div>
               <div className="grid grid-cols-2 gap-2 sm:grid-cols-6">
                 <label className="space-y-0.5">
-                  <span className="text-slate-400">Rf % (User)</span>
+                  <span className="text-slate-400">
+                    {overrides.rfPct !== undefined
+                      ? "Rf % (User)"
+                      : live10y
+                        ? `Rf % (10Y ${live10y.date.slice(5)})`
+                        : "Rf % (Default)"}
+                  </span>
                   <input
                     type="number"
                     step="0.1"

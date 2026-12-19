@@ -12,7 +12,7 @@ import {
   type Time,
 } from "lightweight-charts";
 import { fmtCap, fmtNum, fmtPct, fmtPrice } from "@/lib/format";
-import type { DailySeriesPoint, ScreenerRow, SymbolBundle } from "@/lib/types";
+import type { DailySeriesPoint, MacroSnapshot, ScreenerRow, SymbolBundle } from "@/lib/types";
 
 type RebalMode = "BUY_HOLD" | "MONTHLY" | "DAILY";
 type ChartMode = "EQUITY" | "DRAWDOWN";
@@ -239,6 +239,7 @@ interface Props {
   validSymbols: Set<string>;
   bundles: Record<string, SymbolBundle>;
   bundleErrors: Record<string, string>;
+  macroSnapshot?: MacroSnapshot;
   monoFontFamily?: string;
   onRequestSymbols: (symbols: string[]) => void;
 }
@@ -298,6 +299,7 @@ export default function PortPane({
   validSymbols,
   bundles,
   bundleErrors,
+  macroSnapshot,
   monoFontFamily,
   onRequestSymbols,
 }: Props) {
@@ -308,7 +310,10 @@ export default function PortPane({
   const [chartMode, setChartMode] = useState<ChartMode>("EQUITY");
   const [basis, setBasis] = useState<PriceBasis>("ADJ");
   const [range, setRange] = useState<TimeRange>("3Y");
-  const [rfInput, setRfInput] = useState("0.0");
+  const live3m = macroSnapshot?.latest?.DGS3MO ?? null;
+  const [rfInput, setRfInput] = useState(() =>
+    live3m && Number.isFinite(live3m.value) ? live3m.value.toFixed(2) : "0.0"
+  );
   const [benchMode, setBenchMode] = useState<BenchMode>("EQUAL_WT");
   const [benchTicker, setBenchTicker] = useState("BRK-B");
   const [addInput, setAddInput] = useState("");
@@ -1115,10 +1120,10 @@ export default function PortPane({
 
           {/* Explicit Rf% */}
           <label
-            title="Annual risk-free rate (%) for Sharpe & Sortino (defaults to 0.0%)"
+            title={live3m ? `Annual risk-free rate (%) for Sharpe & Sortino (live US 3M T-Bill DGS3MO ${live3m.value.toFixed(2)}% on ${live3m.date})` : "Annual risk-free rate (%) for Sharpe & Sortino"}
             className="flex items-center gap-1 rounded border border-[#232A34] bg-[#07090C] px-1.5 py-0.5 text-slate-400"
           >
-            <span>Rf%</span>
+            <span>Rf%{live3m ? " 3M" : ""}</span>
             <input
               type="number"
               step="0.25"

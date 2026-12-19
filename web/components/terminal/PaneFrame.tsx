@@ -15,6 +15,7 @@ const MODULES: { id: ModuleId; title: string }[] = [
   { id: "RISK", title: "Risk Analytics, Tail VaR/ES, Rolling Beta & Correlation" },
   { id: "VAL", title: "DCF Valuation, 5x5 Sensitivity Matrix & Reverse DCF" },
   { id: "PORT", title: "Portfolio Analytics, GICS Allocation, Risk & Backtest" },
+  { id: "CRV", title: "US Treasury Yield Curve, Spreads, Real Yield & HY OAS (FRED)" },
 ];
 
 interface Props {
