@@ -10,6 +10,7 @@ from psycopg2.extras import execute_values
 from sqlalchemy import text
 from sqlalchemy.exc import InterfaceError, OperationalError
 
+from src.config import LEGACY_CIKS
 from src.db import get_engine
 
 load_dotenv()
@@ -172,19 +173,14 @@ def extract_rows_from_block(
     return out, min_dt
 
 
-def fetch_symbol_filings(
+def fetch_single_cik_filings(
     session: requests.Session,
     headers: dict[str, str],
     symbol: str,
-    cik_raw: str,
+    cik10: str,
     cutoff_date: date,
     max_archives: int,
 ) -> tuple[list[dict], int]:
-    cik_digits = "".join(ch for ch in str(cik_raw) if ch.isdigit())
-    if not cik_digits:
-        return [], 0
-    cik10 = cik_digits.zfill(10)
-
     url = f"https://data.sec.gov/submissions/CIK{cik10}.json"
     data = fetch_json_with_retry(session, url, headers)
     time.sleep(0.15)
@@ -196,7 +192,6 @@ def fetch_symbol_filings(
     by_acc: dict[str, dict] = {r["accession_number"]: r for r in rows}
     archives_fetched = 0
 
-    # Walk overflow submission archive files if recent array does not reach cutoff_date
     if min_recent_dt is None or min_recent_dt > cutoff_date:
         archive_files = filings_node.get("files") or []
         for fmeta in archive_files:
@@ -217,17 +212,59 @@ def fetch_symbol_filings(
 
             arch_rows, _ = extract_rows_from_block(symbol, cik10, arch_data, cutoff_date)
             for r in arch_rows:
-                by_acc[r["accession_number"]] = r
+                if r["accession_number"] not in by_acc:
+                    by_acc[r["accession_number"]] = r
 
             if f_from is not None and f_from <= cutoff_date:
                 break
+
+    return list(by_acc.values()), archives_fetched
+
+
+def fetch_symbol_filings(
+    session: requests.Session,
+    headers: dict[str, str],
+    symbol: str,
+    cik_raw: str,
+    cutoff_date: date,
+    max_archives: int,
+) -> tuple[list[dict], int, int]:
+    cik_digits = "".join(ch for ch in str(cik_raw) if ch.isdigit())
+    if not cik_digits:
+        return [], 0, 0
+    primary_cik10 = cik_digits.zfill(10)
+
+    ciks_to_fetch = [primary_cik10]
+    for leg_cik in LEGACY_CIKS.get(symbol, []):
+        leg_digits = "".join(ch for ch in str(leg_cik) if ch.isdigit())
+        if not leg_digits:
+            continue
+        leg10 = leg_digits.zfill(10)
+        if leg10 not in ciks_to_fetch:
+            ciks_to_fetch.append(leg10)
+
+    by_acc: dict[str, dict] = {}
+    total_archives = 0
+    for cik10 in ciks_to_fetch:
+        cik_rows, n_arch = fetch_single_cik_filings(
+            session=session,
+            headers=headers,
+            symbol=symbol,
+            cik10=cik10,
+            cutoff_date=cutoff_date,
+            max_archives=max_archives,
+        )
+        total_archives += n_arch
+        for r in cik_rows:
+            if r["accession_number"] not in by_acc:
+                by_acc[r["accession_number"]] = r
 
     final_rows = sorted(
         by_acc.values(),
         key=lambda r: (r["filing_date"], r["accession_number"]),
         reverse=True,
     )
-    return final_rows, archives_fetched
+    return final_rows, total_archives, len(ciks_to_fetch) - 1
 
 
 def upsert_filings_with_retry(engine, rows: list[dict]) -> int:
@@ -352,7 +389,7 @@ def run(
             eff_cutoff = max(base_cutoff, lookback)
 
         try:
-            rows, n_arch = fetch_symbol_filings(
+            rows, n_arch, n_leg = fetch_symbol_filings(
                 session=session,
                 headers=headers,
                 symbol=sym,
@@ -367,8 +404,9 @@ def run(
 
             if not quiet:
                 arch_note = f" | archives={n_arch}" if n_arch > 0 else ""
+                leg_note = f" | legacy_ciks={n_leg}" if n_leg > 0 else ""
                 print(
-                    f"  {sym:<6} from {eff_cutoff}: {len(rows):>3} filings | saved={changed:>3}{arch_note}",
+                    f"  {sym:<6} from {eff_cutoff}: {len(rows):>3} filings | saved={changed:>3}{arch_note}{leg_note}",
                     flush=True,
                 )
         except Exception as exc:
