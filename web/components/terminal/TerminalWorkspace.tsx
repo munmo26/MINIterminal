@@ -8,6 +8,7 @@ import RiskPane from "@/components/terminal/RiskPane";
 import ValPane from "@/components/terminal/ValPane";
 import PortPane from "@/components/terminal/PortPane";
 import CrvPane from "@/components/terminal/CrvPane";
+import CfPane from "@/components/terminal/CfPane";
 import FinancialsPane from "@/components/terminal/FinancialsPane";
 import FontSettingsModal from "@/components/terminal/FontSettingsModal";
 import GuideModal from "@/components/terminal/GuideModal";
@@ -144,7 +145,7 @@ function TerminalWorkspaceClient({ initialData }: Props) {
     const set = new Set<string>();
     for (const p of panes) {
       if (!visiblePaneIds.has(p.id)) continue;
-      if (p.module === "PX" || p.module === "MET" || p.module === "FIN" || p.module === "SEG" || p.module === "COMP" || p.module === "RISK" || p.module === "VAL" || p.module === "PORT") {
+      if (p.module === "PX" || p.module === "MET" || p.module === "FIN" || p.module === "SEG" || p.module === "COMP" || p.module === "RISK" || p.module === "VAL" || p.module === "PORT" || p.module === "CF") {
         set.add(p.linked ? activeSymbol : p.symbol);
       }
     }
@@ -295,6 +296,10 @@ function TerminalWorkspaceClient({ initialData }: Props) {
 
     if (pane.module === "VAL") {
       return <ValPane bundle={bundle} macroSnapshot={initialData.macroSnapshot} />;
+    }
+
+    if (pane.module === "CF") {
+      return <CfPane bundle={bundle} />;
     }
 
     if (pane.module === "PORT") {

@@ -340,6 +340,39 @@ def init_db():
             END IF;
         END $$;
         """,
+        """
+        CREATE TABLE IF NOT EXISTS company_filings (
+            symbol TEXT NOT NULL REFERENCES companies(symbol) ON DELETE CASCADE,
+            accession_number TEXT NOT NULL,
+            cik TEXT NOT NULL,
+            form TEXT NOT NULL,
+            filing_date DATE NOT NULL,
+            report_date DATE,
+            acceptance_datetime TIMESTAMPTZ,
+            items TEXT[] NOT NULL DEFAULT '{}',
+            primary_document TEXT,
+            primary_doc_description TEXT,
+            is_xbrl BOOLEAN NOT NULL DEFAULT FALSE,
+            updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+            PRIMARY KEY (symbol, accession_number)
+        );
+        """,
+        """
+        CREATE INDEX IF NOT EXISTS idx_company_filings_sym_date
+            ON company_filings (symbol, filing_date DESC);
+        """,
+        """
+        CREATE INDEX IF NOT EXISTS idx_company_filings_sym_form_date
+            ON company_filings (symbol, form, filing_date DESC);
+        """,
+        """
+        DO $$
+        BEGIN
+            IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'web_readonly') THEN
+                GRANT SELECT ON company_filings TO web_readonly;
+            END IF;
+        END $$;
+        """,
     ]
 
     with engine.begin() as conn:
@@ -371,7 +404,7 @@ def init_db():
                 SELECT tablename, indexname
                 FROM pg_indexes
                 WHERE schemaname = 'public'
-                  AND tablename IN ('companies', 'prices', 'fundamentals', 'fundamental_ratios', 'fundamental_metrics', 'company_segments', 'macro_rates')
+                  AND tablename IN ('companies', 'prices', 'fundamentals', 'fundamental_ratios', 'fundamental_metrics', 'company_segments', 'macro_rates', 'company_filings')
                 ORDER BY tablename, indexname;
                 """
             )

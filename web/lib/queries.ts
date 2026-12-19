@@ -3,6 +3,7 @@ import { cacheLife, cacheTag } from "next/cache";
 import { sql } from "@/lib/db";
 import type {
   DailySeriesPoint,
+  FilingRow,
   FundamentalStatementRow,
   MacroHistoryPayload,
   MacroLatestEntry,
@@ -252,7 +253,7 @@ export async function getSymbolBundle(rawSymbol: string): Promise<SymbolBundle |
   const c = compRows[0];
   const sector = String(c.sector ?? "Unknown");
 
-  const [dailyRaw, fundRaw, metricRaw, segmentRaw] = await Promise.all([
+  const [dailyRaw, fundRaw, metricRaw, segmentRaw, filingRaw] = await Promise.all([
     sql`
       SELECT
         TO_CHAR(p.date, 'YYYY-MM-DD') AS date,
@@ -322,6 +323,22 @@ export async function getSymbolBundle(rawSymbol: string): Promise<SymbolBundle |
       FROM company_segments
       WHERE symbol = ${sym}
       ORDER BY dimension_type ASC, report_date DESC, is_reconciling ASC, revenue DESC NULLS LAST;
+    `,
+    sql`
+      SELECT
+        accession_number,
+        cik,
+        form,
+        TO_CHAR(filing_date, 'YYYY-MM-DD') AS filing_date,
+        TO_CHAR(report_date, 'YYYY-MM-DD') AS report_date,
+        TO_CHAR(acceptance_datetime AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"') AS acceptance_datetime,
+        items,
+        primary_document,
+        primary_doc_description,
+        is_xbrl
+      FROM company_filings
+      WHERE symbol = ${sym}
+      ORDER BY filing_date DESC, accession_number DESC;
     `
   ]);
 
@@ -453,6 +470,19 @@ export async function getSymbolBundle(rawSymbol: string): Promise<SymbolBundle |
     };
   });
 
+  const filings: FilingRow[] = filingRaw.map((r) => ({
+    accessionNumber: String(r.accession_number),
+    cik: String(r.cik),
+    form: String(r.form),
+    filingDate: String(r.filing_date),
+    reportDate: r.report_date ? String(r.report_date) : null,
+    acceptanceDatetime: r.acceptance_datetime ? String(r.acceptance_datetime) : null,
+    items: Array.isArray(r.items) ? r.items.map(String) : [],
+    primaryDocument: r.primary_document ? String(r.primary_document) : null,
+    primaryDocDescription: r.primary_doc_description ? String(r.primary_doc_description) : null,
+    isXbrl: Boolean(r.is_xbrl),
+  }));
+
   return {
     company: {
       symbol: String(c.symbol),
@@ -465,6 +495,7 @@ export async function getSymbolBundle(rawSymbol: string): Promise<SymbolBundle |
     fundamentals,
     metrics,
     segments,
+    filings,
     fetchedAt: new Date().toISOString(),
   };
 }

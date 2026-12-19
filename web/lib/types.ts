@@ -1,4 +1,4 @@
-export type ModuleId = "SCR" | "PX" | "MET" | "FIN" | "PEER" | "SEG" | "COMP" | "RISK" | "VAL" | "PORT" | "CRV";
+export type ModuleId = "SCR" | "PX" | "MET" | "FIN" | "PEER" | "SEG" | "COMP" | "RISK" | "VAL" | "PORT" | "CRV" | "CF";
 export type LayoutMode = "1" | "2H" | "2V" | "4Q";
 
 export interface PaneState {
@@ -233,6 +233,19 @@ export interface SegmentRow {
   reconDiffPct: number | null;
 }
 
+export interface FilingRow {
+  accessionNumber: string;
+  cik: string;
+  form: string;
+  filingDate: string;
+  reportDate: string | null;
+  acceptanceDatetime: string | null;
+  items: string[];
+  primaryDocument: string | null;
+  primaryDocDescription: string | null;
+  isXbrl: boolean;
+}
+
 export interface SymbolBundle {
   company: {
     symbol: string;
@@ -245,5 +258,6 @@ export interface SymbolBundle {
   fundamentals: FundamentalStatementRow[];
   metrics: MetricHistoryRow[];
   segments: SegmentRow[];
+  filings: FilingRow[];
   fetchedAt: string;
 }

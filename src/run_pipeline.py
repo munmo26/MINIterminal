@@ -78,6 +78,11 @@ def main():
             seg_cmd.append("--force")
         steps.append(("Fetch SEC Segments (S&P 100 10-K)", seg_cmd))
 
+        fil_cmd = [py, "-m", "src.fetch_filings_sec", "--sp100", "--save", "--quiet"]
+        if args.mode == "full":
+            fil_cmd.append("--force")
+        steps.append(("Fetch SEC Filings & 8-K Events (S&P 100)", fil_cmd))
+
     if not args.skip_audit:
         steps.append(("Audit Data Quality", [py, "-m", "src.audit_data"]))
 

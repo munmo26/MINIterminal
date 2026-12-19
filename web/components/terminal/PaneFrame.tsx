@@ -16,6 +16,7 @@ const MODULES: { id: ModuleId; title: string }[] = [
   { id: "VAL", title: "DCF Valuation, 5x5 Sensitivity Matrix & Reverse DCF" },
   { id: "PORT", title: "Portfolio Analytics, GICS Allocation, Risk & Backtest" },
   { id: "CRV", title: "US Treasury Yield Curve, Spreads, Real Yield & HY OAS (FRED)" },
+  { id: "CF", title: "SEC EDGAR Filings (10-K/10-Q/DEF 14A) & Translated Form 8-K Events" },
 ];
 
 interface Props {
