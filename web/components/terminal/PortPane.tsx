@@ -11,6 +11,7 @@ import {
   createChart,
   type Time,
 } from "lightweight-charts";
+import PortOptimizerView from "@/components/terminal/PortOptimizerView";
 import { fmtCap, fmtNum, fmtPct, fmtPrice } from "@/lib/format";
 import {
   computeBenchmarkMetrics,
@@ -313,6 +314,7 @@ export default function PortPane({
   const store = useSyncExternalStore(subscribeStore, getStoreSnapshot, getServerSnapshot);
   const chartRef = useRef<HTMLDivElement>(null);
 
+  const [portView, setPortView] = useState<"ANALYTICS" | "OPTIMIZER">("ANALYTICS");
   const [rebalMode, setRebalMode] = useState<RebalMode>("BUY_HOLD");
   const [chartMode, setChartMode] = useState<ChartMode>("EQUITY");
   const [basis, setBasis] = useState<PriceBasis>("ADJ");
@@ -335,6 +337,25 @@ export default function PortPane({
   );
 
   const rowMap = useMemo(() => new Map(rows.map((r) => [r.symbol, r])), [rows]);
+
+  function applyOptimizedWeights(weightsBySym: Map<string, number>) {
+    const nextPortfolios = store.portfolios.map((p) => {
+      if (p.id !== activePort.id) return p;
+      return {
+        ...p,
+        holdings: p.holdings.map((h) => {
+          const w = weightsBySym.get(h.symbol);
+          if (w === undefined || !Number.isFinite(w)) return h;
+          return { ...h, weight: Math.round(w * 1000) / 10 };
+        }),
+      };
+    });
+    const nextStore: PortfolioStoreState = { ...store, portfolios: nextPortfolios };
+    if (typeof window !== "undefined") {
+      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(nextStore));
+    }
+    storeListeners.forEach((fn) => fn());
+  }
 
   const rfAnnual = useMemo(() => {
     const parsed = Number.parseFloat(rfInput);
@@ -749,6 +770,7 @@ export default function PortPane({
 
   // Render Lightweight Charts
   useEffect(() => {
+    if (portView !== "ANALYTICS") return;
     const el = chartRef.current;
     if (!el || !backtest) return;
 
@@ -840,7 +862,7 @@ export default function PortPane({
     return () => {
       chart.remove();
     };
-  }, [backtest, chartMode, monoFontFamily]);
+  }, [backtest, chartMode, monoFontFamily, portView]);
 
   // Store Mutation Helpers
   function updateActiveHoldings(nextHoldings: PortfolioHolding[]) {
@@ -1001,7 +1023,38 @@ export default function PortPane({
 
   return (
     <div className="flex h-full flex-col overflow-hidden bg-[#0B0E13]">
-      {/* Toolbar */}
+      <div className="flex items-center justify-between border-b border-[#1D2430] bg-[#0D1118] px-2.5 py-1 font-mono text-[10px]">
+        <div className="flex items-center gap-1">
+          <button
+            type="button"
+            onClick={() => setPortView("ANALYTICS")}
+            className={`rounded px-2 py-0.5 font-semibold ${
+              portView === "ANALYTICS"
+                ? "bg-amber-500 text-slate-950"
+                : "text-slate-400 hover:bg-[#161D29] hover:text-slate-100"
+            }`}
+          >
+            BACKTEST &amp; HOLDINGS
+          </button>
+          <button
+            type="button"
+            onClick={() => setPortView("OPTIMIZER")}
+            className={`rounded px-2 py-0.5 font-semibold ${
+              portView === "OPTIMIZER"
+                ? "bg-sky-500 text-slate-950"
+                : "text-slate-400 hover:bg-[#161D29] hover:text-slate-100"
+            }`}
+          >
+            OPTIMIZE &amp; STRESS
+          </button>
+        </div>
+        <span className="text-[9px] text-slate-500">
+          {portView === "OPTIMIZER"
+            ? "Min-Var, Max Sharpe, Risk Parity & Historical Regimes"
+            : `${activePort.name} (${holdings.length} holdings)`}
+        </span>
+      </div>
+{/* Toolbar */}
       <div className="flex flex-wrap items-center justify-between gap-1.5 border-b border-[#232A34] bg-[#0B0E13] px-2.5 py-1.5 font-mono text-[10px]">
         <div className="flex flex-wrap items-center gap-1.5">
           {/* Portfolio Switcher */}
@@ -1232,7 +1285,18 @@ export default function PortPane({
 
       {/* Main Scrollable Content */}
       <div className="min-h-0 flex-1 overflow-auto p-2.5">
-        {holdings.length === 0 ? (
+        {portView === "OPTIMIZER" ? (
+          <PortOptimizerView
+            symbols={holdingSymbols}
+            currentWeights={holdingSymbols.map((s) => normWeights.get(s) ?? 0)}
+            bundles={bundles}
+            benchmark={benchmark ?? null}
+            basis={basis}
+            range={range}
+            rfAnnual={rfAnnual}
+            onApplyWeights={applyOptimizedWeights}
+          />
+        ) : holdings.length === 0 ? (
           <div className="flex h-full items-center justify-center font-mono text-xs text-slate-400">
             Add S&amp;P 100 tickers above to build and backtest {activePort.name}.
           </div>
