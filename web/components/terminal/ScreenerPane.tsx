@@ -4,7 +4,7 @@ import { useMemo, useState } from "react";
 import { fmtCap, fmtDays, fmtNum, fmtPct, fmtPrice } from "@/lib/format";
 import type { ScreenerRow } from "@/lib/types";
 
-type ScreenerTab = "VAL" | "PROF" | "LIQ" | "EFF" | "LEV" | "QUAL";
+type ScreenerTab = "VAL" | "PROF" | "LIQ" | "EFF" | "LEV" | "QUAL" | "INS";
 
 type SortKey =
   | "symbol"
@@ -42,7 +42,13 @@ type SortKey =
   | "sustainableGrowthRate"
   | "piotroskiFScore"
   | "altmanZScore"
-  | "beneishMScore";
+  | "beneishMScore"
+  | "insiderBuyers90d"
+  | "insiderBuy90d"
+  | "insiderDiscSell90d"
+  | "insiderPlanSell90d"
+  | "insiderNet90d"
+  | "insiderNetEx10b590d";
 
 interface Props {
   rows: ScreenerRow[];
@@ -58,9 +64,106 @@ function finCell(isFinancial: boolean, formatted: string) {
   return formatted;
 }
 
+function fmtCompactUsd(v: number | null | undefined, signed = false): string {
+  if (typeof v !== "number" || !Number.isFinite(v)) return "—";
+  if (v === 0) return "$0";
+  const sign = v < 0 ? "-" : signed ? "+" : "";
+  const abs = Math.abs(v);
+  if (abs >= 1e9) return `${sign}$${(abs / 1e9).toFixed(2)}B`;
+  if (abs >= 1e6) return `${sign}$${(abs / 1e6).toFixed(1)}M`;
+  if (abs >= 1e3) return `${sign}$${(abs / 1e3).toFixed(0)}K`;
+  return `${sign}$${Math.round(abs).toLocaleString("en-US")}`;
+}
+
+function insiderTooltip(r: ScreenerRow): string {
+  if (r.insiderNet90d === null) return "No SEC Form 4 open-market P/S trades in trailing 90 days";
+  return [
+    `90D Open-Market Form 4 (${r.symbol}):`,
+    `Buys (Code P): ${fmtCompactUsd(r.insiderBuy90d)} (${r.insiderBuyers90d} buyer${r.insiderBuyers90d === 1 ? "" : "s"})`,
+    `Discretionary Sells: ${fmtCompactUsd(r.insiderDiscSell90d)}`,
+    `10b5-1 Planned Sells: ${fmtCompactUsd(r.insiderPlanSell90d)}`,
+    `Net Flow: ${fmtCompactUsd(r.insiderNet90d, true)} | Ex-10b5: ${fmtCompactUsd(r.insiderNetEx10b590d, true)}`,
+  ].join("\n");
+}
+
+function renderInsiderSignal(r: ScreenerRow) {
+  if (r.insiderBuyers90d >= 2) {
+    return (
+      <span
+        title={insiderTooltip(r)}
+        className="rounded border border-emerald-500/50 bg-emerald-500/15 px-1.5 py-0.5 text-[9px] font-bold text-emerald-300"
+      >
+        CLUSTER ×{r.insiderBuyers90d}
+      </span>
+    );
+  }
+  if (r.insiderBuyers90d === 1) {
+    return (
+      <span
+        title={insiderTooltip(r)}
+        className="rounded border border-emerald-500/40 bg-emerald-500/10 px-1.5 py-0.5 text-[9px] font-semibold text-emerald-300"
+      >
+        BUY P
+      </span>
+    );
+  }
+  if (r.insiderDiscSell90d !== null && r.insiderDiscSell90d > 0) {
+    return (
+      <span
+        title={insiderTooltip(r)}
+        className="rounded border border-rose-500/40 bg-rose-500/10 px-1.5 py-0.5 text-[9px] text-rose-300"
+      >
+        DISC SELL
+      </span>
+    );
+  }
+  if (r.insiderPlanSell90d !== null && r.insiderPlanSell90d > 0) {
+    return (
+      <span
+        title={insiderTooltip(r)}
+        className="rounded border border-amber-500/40 bg-amber-500/10 px-1.5 py-0.5 text-[9px] text-amber-300"
+      >
+        10b5 ONLY
+      </span>
+    );
+  }
+  return <span className="text-[10px] text-slate-600">QUIET</span>;
+}
+
+function renderCompactIns90Cell(r: ScreenerRow) {
+  if (r.insiderNet90d === null && r.insiderBuyers90d === 0) {
+    return <span className="text-slate-600">—</span>;
+  }
+  const net = r.insiderNet90d ?? 0;
+  const onlyPlanned =
+    r.insiderBuyers90d === 0 &&
+    (r.insiderDiscSell90d === null || r.insiderDiscSell90d === 0) &&
+    r.insiderPlanSell90d !== null &&
+    r.insiderPlanSell90d > 0;
+  const valCls =
+    net > 0
+      ? "text-emerald-400"
+      : onlyPlanned
+        ? "text-amber-300/90"
+        : net < 0
+          ? "text-rose-400"
+          : "text-slate-400";
+
+  return (
+    <span title={insiderTooltip(r)} className="inline-flex items-center justify-end gap-1">
+      {r.insiderBuyers90d > 0 && (
+        <span className="rounded border border-emerald-500/50 bg-emerald-500/15 px-1 text-[9px] font-bold text-emerald-300">
+          {r.insiderBuyers90d >= 2 ? `P×${r.insiderBuyers90d}` : "P"}
+        </span>
+      )}
+      <span className={valCls}>{fmtCompactUsd(r.insiderNet90d, true)}</span>
+    </span>
+  );
+}
+
 function renderFScore(isFinancial: boolean, v: number | null) {
   if (isFinancial) return <span className="text-[10px] text-slate-600">FIN</span>;
-  if (typeof v !== "number" || !Number.isFinite(v)) return <span className="text-slate-500">?</span>;
+  if (typeof v !== "number" || !Number.isFinite(v)) return <span className="text-slate-500">—</span>;
   const n = Math.round(v);
   const cls = n >= 7 ? "text-emerald-400" : n <= 3 ? "text-rose-400" : "text-amber-300";
   return <span className={`font-semibold ${cls}`}>{n}/9</span>;
@@ -68,14 +171,14 @@ function renderFScore(isFinancial: boolean, v: number | null) {
 
 function renderZScore(isFinancial: boolean, v: number | null) {
   if (isFinancial) return <span className="text-[10px] text-slate-600">FIN</span>;
-  if (typeof v !== "number" || !Number.isFinite(v)) return <span className="text-slate-500">?</span>;
+  if (typeof v !== "number" || !Number.isFinite(v)) return <span className="text-slate-500">—</span>;
   const cls = v > 2.99 ? "text-emerald-400" : v < 1.81 ? "text-rose-400" : "text-amber-300";
   return <span className={`font-semibold ${cls}`}>{v.toFixed(2)}</span>;
 }
 
 function renderZZone(isFinancial: boolean, v: number | null) {
   if (isFinancial) return <span className="text-[10px] text-slate-600">FIN</span>;
-  if (typeof v !== "number" || !Number.isFinite(v)) return <span className="text-slate-500">?</span>;
+  if (typeof v !== "number" || !Number.isFinite(v)) return <span className="text-slate-500">—</span>;
   if (v > 2.99) {
     return (
       <span className="rounded border border-emerald-500/40 bg-emerald-500/10 px-1.5 py-0.5 text-[9px] text-emerald-300">
@@ -99,14 +202,14 @@ function renderZZone(isFinancial: boolean, v: number | null) {
 
 function renderMScore(isFinancial: boolean, v: number | null) {
   if (isFinancial) return <span className="text-[10px] text-slate-600">FIN</span>;
-  if (typeof v !== "number" || !Number.isFinite(v)) return <span className="text-slate-500">?</span>;
+  if (typeof v !== "number" || !Number.isFinite(v)) return <span className="text-slate-500">—</span>;
   const cls = v < -1.78 ? "text-emerald-400" : "text-rose-400";
   return <span className={`font-semibold ${cls}`}>{v.toFixed(2)}</span>;
 }
 
 function renderMFlag(isFinancial: boolean, v: number | null) {
   if (isFinancial) return <span className="text-[10px] text-slate-600">FIN</span>;
-  if (typeof v !== "number" || !Number.isFinite(v)) return <span className="text-slate-500">?</span>;
+  if (typeof v !== "number" || !Number.isFinite(v)) return <span className="text-slate-500">—</span>;
   if (v < -1.78) {
     return (
       <span className="rounded border border-emerald-500/40 bg-emerald-500/10 px-1.5 py-0.5 text-[9px] text-emerald-300">
@@ -135,8 +238,14 @@ export default function ScreenerPane({
   const [sector, setSector] = useState("ALL");
   const [maxPe, setMaxPe] = useState("");
   const [minRoic, setMinRoic] = useState("");
+  const [onlyCodeP, setOnlyCodeP] = useState(false);
   const [sortKey, setSortKey] = useState<SortKey>("marketCap");
   const [sortDir, setSortDir] = useState<"asc" | "desc">("desc");
+
+  const codePCount = useMemo(
+    () => rows.filter((r) => r.insiderBuyers90d > 0).length,
+    [rows]
+  );
 
   function toggleSort(key: SortKey) {
     if (sortKey === key) {
@@ -154,6 +263,7 @@ export default function ScreenerPane({
 
     const list = rows.filter((r) => {
       if (sector !== "ALL" && r.sector !== sector) return false;
+      if (onlyCodeP && r.insiderBuyers90d <= 0) return false;
       if (q && !r.symbol.toLowerCase().includes(q) && !r.companyName.toLowerCase().includes(q)) {
         return false;
       }
@@ -179,7 +289,7 @@ export default function ScreenerPane({
       if (bv === null) return -1;
       return sortDir === "asc" ? av - bv : bv - av;
     });
-  }, [rows, query, sector, maxPe, minRoic, sortKey, sortDir]);
+  }, [rows, query, sector, maxPe, minRoic, onlyCodeP, sortKey, sortDir]);
 
   const arrow = (key: SortKey) =>
     sortKey === key ? (sortDir === "desc" ? "▼" : "▲") : "";
@@ -191,13 +301,14 @@ export default function ScreenerPane({
     { id: "EFF", label: "EFFICIENCY" },
     { id: "LEV", label: "LEVERAGE & DIV" },
     { id: "QUAL", label: "QUALITY" },
+    { id: "INS", label: "INSIDERS 90D" },
   ];
 
   return (
     <div className="flex h-full flex-col">
       {/* Compact Toolbar */}
       <div className="flex flex-wrap items-center gap-1.5 border-b border-[#232A34] bg-[#0B0E13] px-2 py-1.5 text-[11px]">
-        <div className="flex items-center gap-1">
+        <div className="flex flex-wrap items-center gap-1">
           {tabs.map((t) => (
             <button
               key={t.id}
@@ -205,7 +316,9 @@ export default function ScreenerPane({
               onClick={() => setTab(t.id)}
               className={`rounded px-2 py-0.5 font-mono text-[10px] font-semibold transition-colors ${
                 tab === t.id
-                  ? "bg-sky-500/20 text-sky-300 ring-1 ring-sky-500/40"
+                  ? t.id === "INS"
+                    ? "bg-emerald-500/20 text-emerald-300 ring-1 ring-emerald-500/40"
+                    : "bg-sky-500/20 text-sky-300 ring-1 ring-sky-500/40"
                   : "text-slate-400 hover:bg-[#171D26] hover:text-slate-200"
               }`}
             >
@@ -254,6 +367,19 @@ export default function ScreenerPane({
           className="h-6 w-24 rounded border border-[#263040] bg-[#07090C] px-1.5 font-mono text-[11px] text-slate-100 placeholder-slate-500 focus:border-amber-500 focus:outline-none"
         />
 
+        <button
+          type="button"
+          title="Filter to stocks with trailing 90-day SEC Form 4 open-market insider buys (Code P)"
+          onClick={() => setOnlyCodeP((v) => !v)}
+          className={`h-6 rounded border px-2 font-mono text-[10px] font-semibold transition-colors ${
+            onlyCodeP
+              ? "border-emerald-500/60 bg-emerald-500 text-slate-950"
+              : "border-emerald-500/35 bg-emerald-500/10 text-emerald-300 hover:bg-emerald-500/20"
+          }`}
+        >
+          BUY P ({codePCount})
+        </button>
+
         <span className="ml-auto font-mono text-[10px] text-slate-400">
           {filtered.length}/{rows.length}
         </span>
@@ -284,6 +410,7 @@ export default function ScreenerPane({
                   <th className="cursor-pointer px-2 py-1.5 text-right hover:text-amber-300" onClick={() => toggleSort("evRevenue")}>EV/REV {arrow("evRevenue")}</th>
                   <th className="cursor-pointer px-2 py-1.5 text-right hover:text-amber-300" onClick={() => toggleSort("pFcf")}>P/FCF {arrow("pFcf")}</th>
                   <th className="cursor-pointer px-2 py-1.5 text-right hover:text-amber-300" onClick={() => toggleSort("fcfYield")}>FCF YLD {arrow("fcfYield")}</th>
+                  <th title="Trailing 90-day Form 4 open-market insider net flow & Code P buy badge" className="cursor-pointer px-2 py-1.5 text-right hover:text-amber-300" onClick={() => toggleSort("insiderNet90d")}>INS 90D {arrow("insiderNet90d")}</th>
                 </>
               )}
 
@@ -341,6 +468,18 @@ export default function ScreenerPane({
                   <th className="cursor-pointer px-2 py-1.5 text-right hover:text-amber-300" onClick={() => toggleSort("fcfYield")}>FCF YLD {arrow("fcfYield")}</th>
                 </>
               )}
+
+              {tab === "INS" && (
+                <>
+                  <th className="px-2 py-1.5 text-center">SIGNAL</th>
+                  <th title="Distinct insiders buying on the open market (Code P) in trailing 90 days" className="cursor-pointer px-2 py-1.5 text-right hover:text-amber-300" onClick={() => toggleSort("insiderBuyers90d")}>P BUYERS {arrow("insiderBuyers90d")}</th>
+                  <th title="Open-market cash buys (Code P) in trailing 90 days" className="cursor-pointer px-2 py-1.5 text-right hover:text-amber-300" onClick={() => toggleSort("insiderBuy90d")}>BUY 90D {arrow("insiderBuy90d")}</th>
+                  <th title="Discretionary open-market sales (Code S, non-10b5-1) in trailing 90 days" className="cursor-pointer px-2 py-1.5 text-right hover:text-amber-300" onClick={() => toggleSort("insiderDiscSell90d")}>DISC SELL {arrow("insiderDiscSell90d")}</th>
+                  <th title="Pre-scheduled Rule 10b5-1 open-market sales in trailing 90 days" className="cursor-pointer px-2 py-1.5 text-right hover:text-amber-300" onClick={() => toggleSort("insiderPlanSell90d")}>10b5 SELL {arrow("insiderPlanSell90d")}</th>
+                  <th title="Total net open-market insider flow (Code P minus all Code S)" className="cursor-pointer px-2 py-1.5 text-right hover:text-amber-300" onClick={() => toggleSort("insiderNet90d")}>NET 90D {arrow("insiderNet90d")}</th>
+                  <th title="Discretionary net insider flow (Code P minus discretionary Code S, excluding 10b5-1)" className="cursor-pointer px-2 py-1.5 text-right hover:text-amber-300" onClick={() => toggleSort("insiderNetEx10b590d")}>EX-10b5 NET {arrow("insiderNetEx10b590d")}</th>
+                </>
+              )}
             </tr>
           </thead>
           <tbody className="divide-y divide-[#1A2029]">
@@ -385,6 +524,9 @@ export default function ScreenerPane({
                       <td className="whitespace-nowrap px-2 py-1 text-right text-slate-300">{finCell(r.isFinancial, fmtNum(r.pFcf, "x", 1))}</td>
                       <td className={`whitespace-nowrap px-2 py-1 text-right ${r.fcfYield !== null && r.fcfYield < 0 ? "text-rose-400" : "text-emerald-400"}`}>
                         {finCell(r.isFinancial, fmtPct(r.fcfYield))}
+                      </td>
+                      <td className="whitespace-nowrap px-2 py-1 text-right">
+                        {renderCompactIns90Cell(r)}
                       </td>
                     </>
                   )}
@@ -445,6 +587,53 @@ export default function ScreenerPane({
                       <td className="whitespace-nowrap px-2 py-1 text-center">{renderMFlag(r.isFinancial, r.beneishMScore)}</td>
                       <td className="whitespace-nowrap px-2 py-1 text-right text-sky-300">{finCell(r.isFinancial, fmtPct(r.roic))}</td>
                       <td className="whitespace-nowrap px-2 py-1 text-right text-slate-200">{finCell(r.isFinancial, fmtPct(r.fcfYield))}</td>
+                    </>
+                  )}
+
+                  {tab === "INS" && (
+                    <>
+                      <td className="whitespace-nowrap px-2 py-1 text-center">
+                        {renderInsiderSignal(r)}
+                      </td>
+                      <td className={`whitespace-nowrap px-2 py-1 text-right ${r.insiderBuyers90d > 0 ? "font-bold text-emerald-300" : "text-slate-600"}`}>
+                        {r.insiderBuyers90d > 0 ? r.insiderBuyers90d : "—"}
+                      </td>
+                      <td className={`whitespace-nowrap px-2 py-1 text-right ${r.insiderBuy90d !== null && r.insiderBuy90d > 0 ? "font-semibold text-emerald-400" : "text-slate-600"}`}>
+                        {fmtCompactUsd(r.insiderBuy90d)}
+                      </td>
+                      <td className={`whitespace-nowrap px-2 py-1 text-right ${r.insiderDiscSell90d !== null && r.insiderDiscSell90d > 0 ? "text-rose-400" : "text-slate-600"}`}>
+                        {fmtCompactUsd(r.insiderDiscSell90d)}
+                      </td>
+                      <td className={`whitespace-nowrap px-2 py-1 text-right ${r.insiderPlanSell90d !== null && r.insiderPlanSell90d > 0 ? "text-amber-300" : "text-slate-600"}`}>
+                        {fmtCompactUsd(r.insiderPlanSell90d)}
+                      </td>
+                      <td
+                        title={insiderTooltip(r)}
+                        className={`whitespace-nowrap px-2 py-1 text-right font-semibold ${
+                          r.insiderNet90d === null
+                            ? "text-slate-600"
+                            : r.insiderNet90d > 0
+                              ? "text-emerald-400"
+                              : r.insiderNet90d < 0
+                                ? "text-rose-400"
+                                : "text-slate-400"
+                        }`}
+                      >
+                        {fmtCompactUsd(r.insiderNet90d, true)}
+                      </td>
+                      <td
+                        className={`whitespace-nowrap px-2 py-1 text-right font-semibold ${
+                          r.insiderNetEx10b590d === null
+                            ? "text-slate-600"
+                            : r.insiderNetEx10b590d > 0
+                              ? "text-emerald-400"
+                              : r.insiderNetEx10b590d < 0
+                                ? "text-rose-400"
+                                : "text-slate-400"
+                        }`}
+                      >
+                        {fmtCompactUsd(r.insiderNetEx10b590d, true)}
+                      </td>
                     </>
                   )}
                 </tr>

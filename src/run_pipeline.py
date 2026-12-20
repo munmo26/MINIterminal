@@ -57,6 +57,11 @@ def main():
         macro_cmd.append("--force")
     steps.append(("Fetch US Treasury & Macro Rates (FRED)", macro_cmd))
 
+    bench_cmd = [py, "-m", "src.fetch_benchmark_prices", "--save", "--quiet"]
+    if args.mode == "full":
+        bench_cmd.append("--force")
+    steps.append(("Fetch Market Benchmark Prices (SPY)", bench_cmd))
+
     if args.mode in ("daily", "full"):
         sec_cmd = [py, "-m", "src.fetch_fundamentals_sec", "--save", "--sp100"]
         fb_cmd = [py, "-m", "src.fetch_fundamentals_fallback"]

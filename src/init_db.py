@@ -419,6 +419,32 @@ def init_db():
             END IF;
         END $$;
         """,
+        """
+        CREATE TABLE IF NOT EXISTS benchmark_prices (
+            symbol TEXT NOT NULL,
+            date DATE NOT NULL,
+            open DOUBLE PRECISION,
+            high DOUBLE PRECISION,
+            low DOUBLE PRECISION,
+            close DOUBLE PRECISION NOT NULL,
+            adj_close DOUBLE PRECISION NOT NULL,
+            volume BIGINT,
+            updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+            PRIMARY KEY (symbol, date)
+        );
+        """,
+        """
+        CREATE INDEX IF NOT EXISTS idx_benchmark_prices_sym_date
+            ON benchmark_prices (symbol, date DESC);
+        """,
+        """
+        DO $$
+        BEGIN
+            IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'web_readonly') THEN
+                GRANT SELECT ON benchmark_prices TO web_readonly;
+            END IF;
+        END $$;
+        """,
     ]
 
     with engine.begin() as conn:
@@ -450,7 +476,7 @@ def init_db():
                 SELECT tablename, indexname
                 FROM pg_indexes
                 WHERE schemaname = 'public'
-                  AND tablename IN ('companies', 'prices', 'fundamentals', 'fundamental_ratios', 'fundamental_metrics', 'company_segments', 'macro_rates', 'company_filings', 'insider_transactions')
+                  AND tablename IN ('companies', 'prices', 'fundamentals', 'fundamental_ratios', 'fundamental_metrics', 'company_segments', 'macro_rates', 'company_filings', 'insider_transactions', 'benchmark_prices')
                 ORDER BY tablename, indexname;
                 """
             )

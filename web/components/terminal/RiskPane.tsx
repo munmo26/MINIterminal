@@ -11,7 +11,12 @@ import {
   createChart,
   type Time,
 } from "lightweight-charts";
-import type { DailySeriesPoint, ScreenerRow, SymbolBundle , MacroSnapshot } from "@/lib/types";
+import {
+  computeBenchmarkMetrics,
+  extractBenchmarkReturns,
+  type BenchmarkRelativeMetrics,
+} from "@/lib/benchmarkAnalytics";
+import type { BenchmarkPayload, DailySeriesPoint, MacroSnapshot, ScreenerRow, SymbolBundle } from "@/lib/types";
 
 type ChartMode = "DRAWDOWN" | "ROLL_VOL" | "ROLL_BETA";
 type PriceBasis = "ADJ" | "CLOSE";
@@ -25,6 +30,7 @@ interface Props {
   bundles: Record<string, SymbolBundle>;
   bundleErrors: Record<string, string>;
   macroSnapshot?: MacroSnapshot;
+  benchmark?: BenchmarkPayload | null;
   monoFontFamily?: string;
   onRequestSymbols: (symbols: string[]) => void;
 }
@@ -185,6 +191,7 @@ export default function RiskPane({
   bundles,
   bundleErrors,
   macroSnapshot,
+  benchmark,
   monoFontFamily,
   onRequestSymbols,
 }: Props) {
@@ -224,11 +231,18 @@ export default function RiskPane({
     return saved !== undefined ? saved : defaultSectorPeers;
   }, [basketBySym, primarySym, defaultSectorPeers]);
 
+  const hasSpy = Boolean(benchmark && benchmark.points.length > 0);
+
+  const refOptions = useMemo(
+    () => (hasSpy ? ["SPY", ...basketPeers] : basketPeers),
+    [hasSpy, basketPeers]
+  );
+
   const refSymbol = useMemo(() => {
     const saved = refBySym[primarySym];
-    if (saved && basketPeers.includes(saved)) return saved;
-    return basketPeers[0] ?? null;
-  }, [refBySym, primarySym, basketPeers]);
+    if (saved && refOptions.includes(saved)) return saved;
+    return refOptions[0] ?? null;
+  }, [refBySym, primarySym, refOptions]);
 
   const matrixSymbols = useMemo(
     () => [primarySym, ...basketPeers],
@@ -260,6 +274,9 @@ export default function RiskPane({
     const out: Record<string, ReturnPoint[]> = {
       [primarySym]: primaryData.returns,
     };
+    if (hasSpy && benchmark) {
+      out["SPY"] = extractBenchmarkReturns(benchmark.points, cutoffDate, basis).returns;
+    }
     for (const sym of basketPeers) {
       const b = bundles[sym];
       if (b) {
@@ -267,7 +284,7 @@ export default function RiskPane({
       }
     }
     return out;
-  }, [primarySym, primaryData.returns, basketPeers, bundles, cutoffDate, basis]);
+  }, [primarySym, primaryData.returns, hasSpy, benchmark, basketPeers, bundles, cutoffDate, basis]);
 
   // Core risk & tail statistics on primary symbol
   const riskSummary = useMemo<RiskSummary | null>(() => {
@@ -442,6 +459,11 @@ export default function RiskPane({
     if (!refSymbol || !returnsBySym[refSymbol]) return null;
     return computePairStats(primaryData.returns, returnsBySym[refSymbol]);
   }, [refSymbol, primaryData.returns, returnsBySym]);
+
+  const refBenchMetrics = useMemo<BenchmarkRelativeMetrics | null>(() => {
+    if (!refSymbol || !returnsBySym[refSymbol]) return null;
+    return computeBenchmarkMetrics(primaryData.returns, returnsBySym[refSymbol], rfAnnual);
+  }, [refSymbol, primaryData.returns, returnsBySym, rfAnnual]);
 
   const rollBetaSeries = useMemo(() => {
     if (!refSymbol || !returnsBySym[refSymbol]) return [];
@@ -738,7 +760,7 @@ export default function RiskPane({
             </div>
           )}
 
-          {basketPeers.length > 0 && (
+          {refOptions.length > 0 && (
             <label className="flex items-center gap-1 text-slate-400">
               <span>REF</span>
               <select
@@ -748,9 +770,9 @@ export default function RiskPane({
                 }
                 className="rounded border border-[#263040] bg-[#07090C] px-1.5 py-0.5 text-[10px] text-sky-300 focus:border-amber-500 focus:outline-none"
               >
-                {basketPeers.map((s) => (
+                {refOptions.map((s) => (
                   <option key={s} value={s}>
-                    {s}
+                    {s === "SPY" ? "SPY (S&P 500)" : s}
                   </option>
                 ))}
               </select>
@@ -920,6 +942,127 @@ export default function RiskPane({
             </div>
           </div>
 
+          {/* Benchmark-Relative Active Risk Strip (Default: SPY S&P 500) */}
+          {refSymbol && refBenchMetrics && refBenchMetrics.n >= 20 && (
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
+              <div
+                title="Annualized Jensen's Alpha = [(Mean_asset - Rf) - Beta * (Mean_bench - Rf)] * 252"
+                className="rounded border border-[#232A34] bg-[#0D1219] p-2 font-mono"
+              >
+                <div className="truncate text-[9px] text-slate-400">
+                  JENSEN ALPHA ({refSymbol})
+                </div>
+                <div
+                  className={`mt-0.5 text-sm font-bold ${
+                    refBenchMetrics.alphaAnnual !== null && refBenchMetrics.alphaAnnual < 0
+                      ? "text-rose-400"
+                      : "text-emerald-400"
+                  }`}
+                >
+                  {fmtPct2(refBenchMetrics.alphaAnnual, true)}
+                </div>
+                <div className="text-[9px] text-slate-500">
+                  ACTIVE {fmtPct2(refBenchMetrics.activeReturnAnnual, true)}
+                </div>
+              </div>
+
+              <div
+                title="Information Ratio = Annualized Active Return / Tracking Error"
+                className="rounded border border-[#232A34] bg-[#0D1219] p-2 font-mono"
+              >
+                <div className="text-[9px] text-slate-400">INFORMATION RATIO</div>
+                <div
+                  className={`mt-0.5 text-sm font-bold ${
+                    refBenchMetrics.informationRatio !== null &&
+                    refBenchMetrics.informationRatio < 0
+                      ? "text-rose-400"
+                      : "text-sky-300"
+                  }`}
+                >
+                  {fmtRatio(refBenchMetrics.informationRatio)}
+                </div>
+                <div className="text-[9px] text-slate-500">
+                  N={refBenchMetrics.n}D vs {refSymbol}
+                </div>
+              </div>
+
+              <div
+                title="Annualized Tracking Error = StdDev(R_asset - R_bench) * sqrt(252)"
+                className="rounded border border-[#232A34] bg-[#0D1219] p-2 font-mono"
+              >
+                <div className="text-[9px] text-slate-400">TRACKING ERROR</div>
+                <div className="mt-0.5 text-sm font-bold text-amber-300">
+                  {fmtPct2(refBenchMetrics.trackingError)}
+                </div>
+                <div className="text-[9px] text-slate-500">
+                  R? {refBenchMetrics.rSquared !== null ? `${(refBenchMetrics.rSquared * 100).toFixed(1)}%` : "?"}
+                </div>
+              </div>
+
+              <div
+                title="Treynor Ratio = Annualized Excess Return / Beta (requires |Beta| > 0.05)"
+                className="rounded border border-[#232A34] bg-[#0D1219] p-2 font-mono"
+              >
+                <div className="text-[9px] text-slate-400">TREYNOR RATIO</div>
+                <div
+                  className={`mt-0.5 text-sm font-bold ${
+                    refBenchMetrics.treynorRatio !== null && refBenchMetrics.treynorRatio < 0
+                      ? "text-rose-400"
+                      : "text-emerald-300"
+                  }`}
+                >
+                  {fmtRatio(refBenchMetrics.treynorRatio)}
+                </div>
+                <div className="text-[9px] text-slate-500">
+                  BETA {fmtRatio(refBenchMetrics.beta)}
+                </div>
+              </div>
+
+              <div
+                title="Geometric annualized Up / Down Market Capture Ratios vs reference benchmark"
+                className="rounded border border-[#232A34] bg-[#0D1219] p-2 font-mono"
+              >
+                <div className="text-[9px] text-slate-400">UP / DOWN CAPTURE</div>
+                <div className="mt-0.5 text-sm font-bold text-slate-100">
+                  <span className="text-emerald-400">
+                    {refBenchMetrics.upCapture !== null
+                      ? `${(refBenchMetrics.upCapture * 100).toFixed(0)}%`
+                      : "?"}
+                  </span>
+                  <span className="mx-1 text-slate-600">/</span>
+                  <span className="text-rose-300">
+                    {refBenchMetrics.downCapture !== null
+                      ? `${(refBenchMetrics.downCapture * 100).toFixed(0)}%`
+                      : "?"}
+                  </span>
+                </div>
+                <div className="text-[9px] text-slate-500">
+                  {refBenchMetrics.upCapture !== null && refBenchMetrics.downCapture !== null
+                    ? `RATIO ${(refBenchMetrics.upCapture / Math.max(0.01, refBenchMetrics.downCapture)).toFixed(2)}x`
+                    : "vs " + refSymbol}
+                </div>
+              </div>
+
+              <div className="rounded border border-[#232A34] bg-[#0D1219] p-2 font-mono">
+                <div className="truncate text-[9px] text-slate-400">
+                  {refSymbol} BENCHMARK
+                </div>
+                <div
+                  className={`mt-0.5 text-sm font-bold ${
+                    refBenchMetrics.benchCagr !== null && refBenchMetrics.benchCagr < 0
+                      ? "text-rose-400"
+                      : "text-sky-300"
+                  }`}
+                >
+                  {fmtPct2(refBenchMetrics.benchCagr, true)}
+                </div>
+                <div className="text-[9px] text-slate-500">
+                  VOL {fmtPct2(refBenchMetrics.benchAnnVol)}
+                </div>
+              </div>
+            </div>
+          )}
+
           {/* Interactive Chart Box */}
           <div className="overflow-hidden rounded border border-[#232A34] bg-[#0F1318]">
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#1D2430] bg-[#121720] px-2.5 py-1 font-mono text-[10px] tabular-nums">
@@ -956,6 +1099,10 @@ export default function RiskPane({
                 <div className="flex h-full items-center justify-center font-mono text-xs text-slate-400">
                   {!refSymbol
                     ? "Add a reference ticker below to compute rolling OLS beta."
+                    : refSymbol === "SPY"
+                      ? !benchmark
+                        ? "Loading SPY benchmark history..."
+                        : `Insufficient overlapping days (${rollWindow}D window) between ${primarySym} and SPY.`
                     : !bundles[refSymbol] && !bundleErrors[refSymbol]
                       ? `Loading ${refSymbol} history...`
                       : `Insufficient overlapping days (${rollWindow}D window) between ${primarySym} and ${refSymbol}.`}

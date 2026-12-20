@@ -12,13 +12,17 @@ import {
   type Time,
 } from "lightweight-charts";
 import { fmtCap, fmtNum, fmtPct, fmtPrice } from "@/lib/format";
-import type { DailySeriesPoint, MacroSnapshot, ScreenerRow, SymbolBundle } from "@/lib/types";
+import {
+  computeBenchmarkMetrics,
+  type BenchmarkRelativeMetrics,
+} from "@/lib/benchmarkAnalytics";
+import type { BenchmarkPayload, DailySeriesPoint, MacroSnapshot, ScreenerRow, SymbolBundle } from "@/lib/types";
 
 type RebalMode = "BUY_HOLD" | "MONTHLY" | "DAILY";
 type ChartMode = "EQUITY" | "DRAWDOWN";
 type PriceBasis = "ADJ" | "CLOSE";
 type TimeRange = "1Y" | "3Y" | "5Y" | "ALL";
-type BenchMode = "EQUAL_WT" | "TICKER" | "NONE";
+type BenchMode = "SPY" | "EQUAL_WT" | "TICKER" | "NONE";
 
 interface PortfolioHolding {
   symbol: string;
@@ -240,6 +244,7 @@ interface Props {
   bundles: Record<string, SymbolBundle>;
   bundleErrors: Record<string, string>;
   macroSnapshot?: MacroSnapshot;
+  benchmark?: BenchmarkPayload | null;
   monoFontFamily?: string;
   onRequestSymbols: (symbols: string[]) => void;
 }
@@ -263,6 +268,7 @@ interface HoldingAnalytics {
 }
 
 interface BacktestOutput {
+  benchMetrics: BenchmarkRelativeMetrics | null;
   dates: string[];
   equitySeries: { date: string; value: number }[];
   benchSeries: { date: string; value: number }[];
@@ -300,6 +306,7 @@ export default function PortPane({
   bundles,
   bundleErrors,
   macroSnapshot,
+  benchmark,
   monoFontFamily,
   onRequestSymbols,
 }: Props) {
@@ -314,7 +321,7 @@ export default function PortPane({
   const [rfInput, setRfInput] = useState(() =>
     live3m && Number.isFinite(live3m.value) ? live3m.value.toFixed(2) : "0.0"
   );
-  const [benchMode, setBenchMode] = useState<BenchMode>("EQUAL_WT");
+  const [benchMode, setBenchMode] = useState<BenchMode>("SPY");
   const [benchTicker, setBenchTicker] = useState("BRK-B");
   const [addInput, setAddInput] = useState("");
   const [newPortName, setNewPortName] = useState("");
@@ -541,7 +548,22 @@ export default function PortPane({
 
     // Optional single-ticker benchmark series aligned to commonDates
     let benchSeries: { date: string; value: number }[] = [];
-    if (benchMode === "EQUAL_WT") {
+    if (benchMode === "SPY" && benchmark && benchmark.points.length > 0) {
+      const bMap = new Map<string, number>();
+      for (const bp of benchmark.points) {
+        const px = basis === "ADJ" ? bp.adjClose : bp.close;
+        if (Number.isFinite(px) && px > 0) bMap.set(bp.date, px);
+      }
+      const b0 = bMap.get(commonDates[0]);
+      if (b0 !== undefined && b0 > 0) {
+        for (const dt of commonDates) {
+          const bp = bMap.get(dt);
+          if (bp !== undefined) {
+            benchSeries.push({ date: dt, value: (bp / b0) * 100 });
+          }
+        }
+      }
+    } else if (benchMode === "EQUAL_WT") {
       benchSeries = eqBenchSeries;
     } else if (benchMode === "TICKER" && bundles[benchTicker]) {
       const bMap = new Map<string, number>();
@@ -674,10 +696,28 @@ export default function PortPane({
       });
     }
 
+    let benchMetrics: BenchmarkRelativeMetrics | null = null;
+    if (benchSeries.length >= 21 && portRets.length >= 20) {
+      const portRetPts = [];
+      for (let t = 0; t < portRets.length; t++) {
+        portRetPts.push({ date: commonDates[t + 1], ret: portRets[t] });
+      }
+      const benchRetPts = [];
+      for (let t = 1; t < benchSeries.length; t++) {
+        const prev = benchSeries[t - 1].value;
+        const curr = benchSeries[t].value;
+        if (prev > 0 && curr > 0) {
+          benchRetPts.push({ date: benchSeries[t].date, ret: curr / prev - 1 });
+        }
+      }
+      benchMetrics = computeBenchmarkMetrics(portRetPts, benchRetPts, rfAnnual);
+    }
+
     return {
       dates: commonDates,
       equitySeries,
       benchSeries,
+      benchMetrics,
       drawdownSeries,
       nDays: nRets,
       loadedCount: activeSyms.length,
@@ -695,7 +735,7 @@ export default function PortPane({
       divRatio,
       bySymbol,
     };
-  }, [holdingSymbols, bundles, range, basis, normWeights, rebalMode, benchMode, benchTicker, rfAnnual]);
+  }, [holdingSymbols, bundles, benchmark, range, basis, normWeights, rebalMode, benchMode, benchTicker, rfAnnual]);
 
   // Render Lightweight Charts
   useEffect(() => {
@@ -941,11 +981,13 @@ export default function PortPane({
 
   const activeNotInPort = validSymbols.has(activeSymbol) && !holdings.some((h) => h.symbol === activeSymbol);
   const benchLabel =
-    benchMode === "EQUAL_WT"
-      ? "EQUAL-WT (1/N)"
-      : benchMode === "TICKER"
-        ? benchTicker
-        : null;
+    benchMode === "SPY"
+      ? "SPY (S&P 500)"
+      : benchMode === "EQUAL_WT"
+        ? "EQUAL-WT (1/N)"
+        : benchMode === "TICKER"
+          ? benchTicker
+          : null;
 
   return (
     <div className="flex h-full flex-col overflow-hidden bg-[#0B0E13]">
@@ -1093,6 +1135,9 @@ export default function PortPane({
               onChange={(e) => setBenchMode(e.target.value as BenchMode)}
               className="bg-transparent text-amber-200 focus:outline-none"
             >
+              <option value="SPY" className="bg-[#0B0E13]">
+                SPY (S&amp;P 500)
+              </option>
               <option value="EQUAL_WT" className="bg-[#0B0E13]">
                 1/N EQ-WT
               </option>
@@ -1290,6 +1335,137 @@ export default function PortPane({
                 </div>
               </div>
             </div>
+
+            {/* KPI Row 2: Benchmark-Relative Active Analytics (Default: SPY S&P 500) */}
+            {benchLabel && backtest?.benchMetrics && backtest.benchMetrics.n >= 20 && (
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
+                <div
+                  title="Realized OLS Portfolio Beta, Correlation (r), and R-Squared vs active benchmark"
+                  className="rounded border border-[#232A34] bg-[#0D1219] p-2 font-mono"
+                >
+                  <div className="truncate text-[9px] text-slate-400">
+                    PORT BETA vs {benchLabel}
+                  </div>
+                  <div className="mt-0.5 text-sm font-bold text-sky-300">
+                    {backtest.benchMetrics.beta !== null
+                      ? backtest.benchMetrics.beta.toFixed(2)
+                      : "?"}
+                  </div>
+                  <div className="text-[9px] text-slate-500">
+                    R?{" "}
+                    {backtest.benchMetrics.rSquared !== null
+                      ? `${(backtest.benchMetrics.rSquared * 100).toFixed(1)}%`
+                      : "?"}{" "}
+                    ? r=
+                    {backtest.benchMetrics.corr !== null
+                      ? backtest.benchMetrics.corr.toFixed(2)
+                      : "?"}
+                  </div>
+                </div>
+
+                <div
+                  title="Annualized Jensen's Alpha = [(Mean_port - Rf) - Beta * (Mean_bench - Rf)] * 252"
+                  className="rounded border border-[#232A34] bg-[#0D1219] p-2 font-mono"
+                >
+                  <div className="text-[9px] text-slate-400">JENSEN ALPHA (ANN)</div>
+                  <div
+                    className={`mt-0.5 text-sm font-bold ${
+                      backtest.benchMetrics.alphaAnnual !== null &&
+                      backtest.benchMetrics.alphaAnnual < 0
+                        ? "text-rose-400"
+                        : "text-emerald-400"
+                    }`}
+                  >
+                    {fmtSignedPct(backtest.benchMetrics.alphaAnnual, 2)}
+                  </div>
+                  <div className="text-[9px] text-slate-500">
+                    ACTIVE {fmtSignedPct(backtest.benchMetrics.activeReturnAnnual, 2)}
+                  </div>
+                </div>
+
+                <div
+                  title="Information Ratio = Annualized Active Return / Tracking Error"
+                  className="rounded border border-[#232A34] bg-[#0D1219] p-2 font-mono"
+                >
+                  <div className="text-[9px] text-slate-400">INFORMATION RATIO</div>
+                  <div
+                    className={`mt-0.5 text-sm font-bold ${
+                      backtest.benchMetrics.informationRatio !== null &&
+                      backtest.benchMetrics.informationRatio < 0
+                        ? "text-rose-400"
+                        : "text-sky-300"
+                    }`}
+                  >
+                    {backtest.benchMetrics.informationRatio !== null
+                      ? backtest.benchMetrics.informationRatio.toFixed(2)
+                      : "?"}
+                  </div>
+                  <div className="text-[9px] text-slate-500">
+                    TREYNOR{" "}
+                    {backtest.benchMetrics.treynorRatio !== null
+                      ? backtest.benchMetrics.treynorRatio.toFixed(2)
+                      : "?"}
+                  </div>
+                </div>
+
+                <div
+                  title="Annualized Tracking Error = StdDev(R_port - R_bench) * sqrt(252)"
+                  className="rounded border border-[#232A34] bg-[#0D1219] p-2 font-mono"
+                >
+                  <div className="text-[9px] text-slate-400">TRACKING ERROR</div>
+                  <div className="mt-0.5 text-sm font-bold text-amber-300">
+                    {fmtPct(backtest.benchMetrics.trackingError)}
+                  </div>
+                  <div className="text-[9px] text-slate-500">
+                    N={backtest.benchMetrics.n}D
+                  </div>
+                </div>
+
+                <div
+                  title="Geometric Up / Down Market Capture Ratios vs active benchmark"
+                  className="rounded border border-[#232A34] bg-[#0D1219] p-2 font-mono"
+                >
+                  <div className="text-[9px] text-slate-400">UP / DOWN CAPTURE</div>
+                  <div className="mt-0.5 text-sm font-bold text-slate-100">
+                    <span className="text-emerald-400">
+                      {backtest.benchMetrics.upCapture !== null
+                        ? `${(backtest.benchMetrics.upCapture * 100).toFixed(0)}%`
+                        : "?"}
+                    </span>
+                    <span className="mx-1 text-slate-600">/</span>
+                    <span className="text-rose-300">
+                      {backtest.benchMetrics.downCapture !== null
+                        ? `${(backtest.benchMetrics.downCapture * 100).toFixed(0)}%`
+                        : "?"}
+                    </span>
+                  </div>
+                  <div className="text-[9px] text-slate-500">
+                    {backtest.benchMetrics.upCapture !== null &&
+                    backtest.benchMetrics.downCapture !== null
+                      ? `RATIO ${(backtest.benchMetrics.upCapture / Math.max(0.01, backtest.benchMetrics.downCapture)).toFixed(2)}x`
+                      : "CAPTURE"}
+                  </div>
+                </div>
+
+                <div className="rounded border border-[#232A34] bg-[#0D1219] p-2 font-mono">
+                  <div className="truncate text-[9px] text-slate-400">
+                    {benchLabel} ({range})
+                  </div>
+                  <div
+                    className={`mt-0.5 text-sm font-bold ${
+                      backtest.benchTotalReturn !== null && backtest.benchTotalReturn < 0
+                        ? "text-rose-400"
+                        : "text-sky-300"
+                    }`}
+                  >
+                    {fmtSignedPct(backtest.benchTotalReturn)}
+                  </div>
+                  <div className="text-[9px] text-slate-500">
+                    VOL {fmtPct(backtest.benchMetrics.benchAnnVol)}
+                  </div>
+                </div>
+              </div>
+            )}
 
             {/* Chart + GICS Allocation Grid */}
             <div className="grid grid-cols-1 gap-3 lg:grid-cols-12">

@@ -2,6 +2,8 @@ import "server-only";
 import { cacheLife, cacheTag } from "next/cache";
 import { sql } from "@/lib/db";
 import type {
+  BenchmarkPayload,
+  BenchmarkPoint,
   DailySeriesPoint,
   FilingRow,
   FundamentalStatementRow,
@@ -34,6 +36,28 @@ export async function getScreenerData(): Promise<ScreenerPayload> {
       SELECT DISTINCT symbol
       FROM fundamentals
       WHERE cardinality(patched_fields) > 0
+    ),
+    ins_anchor AS (
+      SELECT MAX(filing_date) AS max_dt
+      FROM insider_transactions
+    ),
+    ins90 AS (
+      SELECT
+        it.symbol,
+        COUNT(DISTINCT UPPER(TRIM(it.insider_name))) FILTER (WHERE it.transaction_code = 'P')::int AS insider_buyers_90d,
+        SUM(COALESCE(it.transaction_value, 0)) FILTER (WHERE it.transaction_code = 'P') AS insider_buy_90d,
+        SUM(COALESCE(it.transaction_value, 0)) FILTER (WHERE it.transaction_code = 'S' AND NOT it.is_10b5_1) AS insider_disc_sell_90d,
+        SUM(COALESCE(it.transaction_value, 0)) FILTER (WHERE it.transaction_code = 'S' AND it.is_10b5_1) AS insider_plan_sell_90d,
+        COALESCE(SUM(COALESCE(it.transaction_value, 0)) FILTER (WHERE it.transaction_code = 'P'), 0)
+          - COALESCE(SUM(COALESCE(it.transaction_value, 0)) FILTER (WHERE it.transaction_code = 'S'), 0) AS insider_net_90d,
+        COALESCE(SUM(COALESCE(it.transaction_value, 0)) FILTER (WHERE it.transaction_code = 'P'), 0)
+          - COALESCE(SUM(COALESCE(it.transaction_value, 0)) FILTER (WHERE it.transaction_code = 'S' AND NOT it.is_10b5_1), 0) AS insider_net_ex10b5_90d
+      FROM insider_transactions it
+      CROSS JOIN ins_anchor a
+      WHERE a.max_dt IS NOT NULL
+        AND it.transaction_code IN ('P', 'S')
+        AND COALESCE(it.transaction_date, it.filing_date) >= (a.max_dt - INTERVAL '90 days')
+      GROUP BY it.symbol
     )
     SELECT
       c.symbol,
@@ -96,7 +120,13 @@ export async function getScreenerData(): Promise<ScreenerPayload> {
       fm.piotroski_f_score,
       fm.altman_z_score,
       fm.beneish_m_score,
-      (pt.symbol IS NOT NULL) AS has_patched_fields
+      (pt.symbol IS NOT NULL) AS has_patched_fields,
+      COALESCE(ins.insider_buyers_90d, 0) AS insider_buyers_90d,
+      ins.insider_buy_90d,
+      ins.insider_disc_sell_90d,
+      ins.insider_plan_sell_90d,
+      ins.insider_net_90d,
+      ins.insider_net_ex10b5_90d
     FROM companies c
     CROSS JOIN LATERAL (
       SELECT
@@ -123,6 +153,7 @@ export async function getScreenerData(): Promise<ScreenerPayload> {
       ON fm.symbol = c.symbol
      AND fm.report_date = lr.source_report_date
     LEFT JOIN patched pt ON pt.symbol = c.symbol
+    LEFT JOIN ins90 ins ON ins.symbol = c.symbol
     ORDER BY lr.market_cap DESC NULLS LAST, c.symbol ASC;
   `;
 
@@ -191,6 +222,12 @@ export async function getScreenerData(): Promise<ScreenerPayload> {
       altmanZScore: toNum(r.altman_z_score),
       beneishMScore: toNum(r.beneish_m_score),
       hasPatchedFields: Boolean(r.has_patched_fields),
+      insiderBuyers90d: Number(r.insider_buyers_90d ?? 0),
+      insiderBuy90d: toNum(r.insider_buy_90d),
+      insiderDiscSell90d: toNum(r.insider_disc_sell_90d),
+      insiderPlanSell90d: toNum(r.insider_plan_sell_90d),
+      insiderNet90d: toNum(r.insider_net_90d),
+      insiderNetEx10b590d: toNum(r.insider_net_ex10b5_90d),
     };
   });
 
@@ -587,6 +624,43 @@ export async function getMacroRatesHistory(): Promise<MacroHistoryPayload> {
   return {
     series,
     asOfDate,
+    fetchedAt: new Date().toISOString(),
+  };
+}
+
+export async function getBenchmarkSeries(symbol = "SPY"): Promise<BenchmarkPayload> {
+  "use cache";
+  cacheLife("hours");
+  cacheTag("market-data");
+
+  const sym = symbol.trim().toUpperCase() || "SPY";
+  const raw = await sql`
+    SELECT
+      TO_CHAR(date, 'YYYY-MM-DD') AS date,
+      close,
+      adj_close
+    FROM benchmark_prices
+    WHERE symbol = ${sym}
+    ORDER BY date ASC;
+  `;
+
+  const points: BenchmarkPoint[] = [];
+  for (const r of raw) {
+    const close = toNum(r.close);
+    const adjClose = toNum(r.adj_close) ?? close;
+    if (r.date && close !== null && adjClose !== null) {
+      points.push({
+        date: String(r.date),
+        close,
+        adjClose,
+      });
+    }
+  }
+
+  return {
+    symbol: sym,
+    points,
+    asOfDate: points.length > 0 ? points[points.length - 1].date : null,
     fetchedAt: new Date().toISOString(),
   };
 }

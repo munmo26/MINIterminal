@@ -33,6 +33,7 @@ import {
   type PersistedWorkspace,
 } from "@/lib/storage";
 import type {
+  BenchmarkPayload,
   LayoutMode,
   ModuleId,
   PaneState,
@@ -77,6 +78,8 @@ function TerminalWorkspaceClient({ initialData }: Props) {
   const inFlightRef = useRef<Set<string>>(new Set());
   const bundlesRef = useRef<Record<string, SymbolBundle>>({});
   const bundleErrorsRef = useRef<Record<string, string>>({});
+  const [benchmark, setBenchmark] = useState<BenchmarkPayload | null>(null);
+  const benchmarkRequestedRef = useRef(false);
 
   useEffect(() => {
     bundlesRef.current = bundles;
@@ -156,6 +159,28 @@ function TerminalWorkspaceClient({ initialData }: Props) {
   useEffect(() => {
     requestSymbols(neededSymbols);
   }, [neededSymbols, bundles, bundleErrors, requestSymbols]);
+
+  const needsBenchmark = useMemo(
+    () =>
+      panes.some(
+        (p) => visiblePaneIds.has(p.id) && (p.module === "RISK" || p.module === "PORT")
+      ),
+    [panes, visiblePaneIds]
+  );
+
+  useEffect(() => {
+    if (!needsBenchmark || benchmarkRequestedRef.current) return;
+    benchmarkRequestedRef.current = true;
+    fetch("/api/benchmark?symbol=SPY")
+      .then(async (res) => {
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = (await res.json()) as BenchmarkPayload;
+        setBenchmark(data);
+      })
+      .catch(() => {
+        benchmarkRequestedRef.current = false;
+      });
+  }, [needsBenchmark]);
 
   function handleCommand(sym: string | null, mod: ModuleId | null) {
     setWorkspace((prev) => ({
@@ -284,6 +309,7 @@ function TerminalWorkspaceClient({ initialData }: Props) {
       return (
         <RiskPane
           bundle={bundle}
+          benchmark={benchmark}
           macroSnapshot={initialData.macroSnapshot}
           rows={initialData.rows}
           validSymbols={validSymbols}
@@ -311,6 +337,7 @@ function TerminalWorkspaceClient({ initialData }: Props) {
       return (
         <PortPane
           activeSymbol={pane.symbol}
+          benchmark={benchmark}
           macroSnapshot={initialData.macroSnapshot}
           rows={initialData.rows}
           validSymbols={validSymbols}

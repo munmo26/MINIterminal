@@ -77,6 +77,13 @@ export interface ScreenerRow {
   altmanZScore: number | null;
   beneishMScore: number | null;
   hasPatchedFields: boolean;
+  // Trailing 90D SEC Form 4 open-market insider signals
+  insiderBuyers90d: number;
+  insiderBuy90d: number | null;
+  insiderDiscSell90d: number | null;
+  insiderPlanSell90d: number | null;
+  insiderNet90d: number | null;
+  insiderNetEx10b590d: number | null;
 }
 
 export interface MacroLatestEntry {
@@ -286,5 +293,18 @@ export interface SymbolBundle {
   segments: SegmentRow[];
   filings: FilingRow[];
   insiders: InsiderTransactionRow[];
+  fetchedAt: string;
+}
+
+export interface BenchmarkPoint {
+  date: string;
+  close: number;
+  adjClose: number;
+}
+
+export interface BenchmarkPayload {
+  symbol: string;
+  points: BenchmarkPoint[];
+  asOfDate: string | null;
   fetchedAt: string;
 }
