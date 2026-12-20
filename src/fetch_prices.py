@@ -179,7 +179,14 @@ def upsert_prices(conn, rows: list[dict]):
             close = EXCLUDED.close,
             adj_close = EXCLUDED.adj_close,
             volume = EXCLUDED.volume,
-            updated_at = NOW();
+            updated_at = NOW()
+        WHERE
+            prices.open IS DISTINCT FROM EXCLUDED.open
+            OR prices.high IS DISTINCT FROM EXCLUDED.high
+            OR prices.low IS DISTINCT FROM EXCLUDED.low
+            OR prices.close IS DISTINCT FROM EXCLUDED.close
+            OR prices.adj_close IS DISTINCT FROM EXCLUDED.adj_close
+            OR prices.volume IS DISTINCT FROM EXCLUDED.volume;
     """
     values = [
         (

@@ -532,7 +532,21 @@ def upsert_ratios_incremental(conn, rows: list[dict]):
             debt_to_equity = EXCLUDED.debt_to_equity,
             source_report_date = EXCLUDED.source_report_date,
             basis = EXCLUDED.basis,
-            updated_at = NOW();
+            updated_at = NOW()
+        WHERE
+            fundamental_ratios.price IS DISTINCT FROM EXCLUDED.price
+            OR fundamental_ratios.market_cap IS DISTINCT FROM EXCLUDED.market_cap
+            OR fundamental_ratios.pe_ratio IS DISTINCT FROM EXCLUDED.pe_ratio
+            OR fundamental_ratios.pb_ratio IS DISTINCT FROM EXCLUDED.pb_ratio
+            OR fundamental_ratios.roe IS DISTINCT FROM EXCLUDED.roe
+            OR fundamental_ratios.ev_ebitda IS DISTINCT FROM EXCLUDED.ev_ebitda
+            OR fundamental_ratios.ev_ebit IS DISTINCT FROM EXCLUDED.ev_ebit
+            OR fundamental_ratios.ev_revenue IS DISTINCT FROM EXCLUDED.ev_revenue
+            OR fundamental_ratios.p_fcf IS DISTINCT FROM EXCLUDED.p_fcf
+            OR fundamental_ratios.fcf_yield IS DISTINCT FROM EXCLUDED.fcf_yield
+            OR fundamental_ratios.debt_to_equity IS DISTINCT FROM EXCLUDED.debt_to_equity
+            OR fundamental_ratios.source_report_date IS DISTINCT FROM EXCLUDED.source_report_date
+            OR fundamental_ratios.basis IS DISTINCT FROM EXCLUDED.basis;
     """
     values = [
         (
