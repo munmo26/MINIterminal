@@ -10,9 +10,22 @@ import {
   LineSeries,
   LineStyle,
   createChart,
+  createSeriesMarkers,
+  type ISeriesApi,
+  type ISeriesMarkersPluginApi,
+  type SeriesMarker,
+  type SeriesType,
   type Time,
 } from "lightweight-charts";
+import { ExternalLink, X } from "lucide-react";
 import { fmtCap, fmtPrice } from "@/lib/format";
+import {
+  DEFAULT_PX_EVENT_FILTERS,
+  buildPxEventMarkers,
+  type PxEventFilters,
+  type PxEventKind,
+  type PxEventMarker,
+} from "@/lib/pxEvents";
 import type { DailySeriesPoint, SymbolBundle } from "@/lib/types";
 
 type ChartStyle = "AREA" | "CANDLE";
@@ -132,16 +145,31 @@ function resolveOhlc(pt: DailySeriesPoint, basis: PriceBasis) {
   };
 }
 
+function eventPillClasses(kind: PxEventKind): string {
+  if (kind === "10-K") return "border-amber-500/50 bg-amber-500/15 text-amber-300";
+  if (kind === "10-Q") return "border-sky-500/50 bg-sky-500/15 text-sky-300";
+  if (kind === "8K_EARN") return "border-purple-500/50 bg-purple-500/15 text-purple-300";
+  return "border-emerald-500/50 bg-emerald-500/15 text-emerald-300";
+}
+
 export default function PriceChartPane({ bundle, monoFontFamily }: Props) {
   const containerRef = useRef<HTMLDivElement>(null);
+  const markersPluginRef = useRef<ISeriesMarkersPluginApi<Time> | null>(null);
+  const latestMarkersRef = useRef<SeriesMarker<Time>[]>([]);
+  const eventsByDateRef = useRef<Map<string, PxEventMarker[]>>(new Map());
+
   const [activeTab, setActiveTab] = useState<ChartTab>("PRICE");
   const [chartStyle, setChartStyle] = useState<ChartStyle>("AREA");
   const [priceBasis, setPriceBasis] = useState<PriceBasis>("CLOSE");
   const [showVolume, setShowVolume] = useState(true);
+  const [showEvents, setShowEvents] = useState(true);
+  const [eventFilters, setEventFilters] = useState<PxEventFilters>(DEFAULT_PX_EVENT_FILTERS);
   const [range, setRange] = useState<TimeRange>("3Y");
   const [hoveredDate, setHoveredDate] = useState<string | null>(null);
+  const [pinnedEvent, setPinnedEvent] = useState<{ symbol: string; date: string } | null>(null);
 
   const isFin = bundle.company.isFinancial;
+  const symbol = bundle.company.symbol;
 
   const availableOptions = useMemo(
     () => METRIC_OPTIONS.filter((o) => !(isFin && o.finExempt)),
@@ -166,6 +194,76 @@ export default function PriceChartPane({ bundle, monoFontFamily }: Props) {
     const cutoff = subtractYears(latest, years);
     return all.filter((pt) => pt.date >= cutoff);
   }, [bundle.dailySeries, range]);
+
+  const plottedDates = useMemo(() => {
+    const out: string[] = [];
+    for (const pt of visibleSeries) {
+      if (chartStyle === "CANDLE") {
+        if (resolveOhlc(pt, priceBasis)) out.push(pt.date);
+      } else if (resolvePrice(pt, priceBasis) !== null) {
+        out.push(pt.date);
+      }
+    }
+    return out;
+  }, [visibleSeries, chartStyle, priceBasis]);
+
+  // All markers in the visible range (for badge counts)
+  const allRangeEvents = useMemo(
+    () =>
+      buildPxEventMarkers(
+        plottedDates,
+        bundle.filings,
+        bundle.insiders,
+        DEFAULT_PX_EVENT_FILTERS
+      ),
+    [plottedDates, bundle.filings, bundle.insiders]
+  );
+
+  const eventCounts = useMemo(() => {
+    let k10 = 0;
+    let q10 = 0;
+    let earn8k = 0;
+    let buyP = 0;
+    for (const ev of allRangeEvents) {
+      if (ev.kind === "10-K") k10 += 1;
+      else if (ev.kind === "10-Q") q10 += 1;
+      else if (ev.kind === "8K_EARN") earn8k += 1;
+      else if (ev.kind === "BUY_P") buyP += 1;
+    }
+    return { total: allRangeEvents.length, k10, q10, earn8k, buyP };
+  }, [allRangeEvents]);
+
+  const activeRangeEvents = useMemo(() => {
+    if (!showEvents) return [];
+    return allRangeEvents.filter((ev) => {
+      if (ev.kind === "10-K") return eventFilters.show10K;
+      if (ev.kind === "10-Q") return eventFilters.show10Q;
+      if (ev.kind === "8K_EARN") return eventFilters.show8K202;
+      return eventFilters.showBuyP;
+    });
+  }, [allRangeEvents, showEvents, eventFilters]);
+
+  const eventsByDate = useMemo(() => {
+    const map = new Map<string, PxEventMarker[]>();
+    for (const ev of activeRangeEvents) {
+      const list = map.get(ev.chartDate);
+      if (list) list.push(ev);
+      else map.set(ev.chartDate, [ev]);
+    }
+    return map;
+  }, [activeRangeEvents]);
+
+  const lwcMarkers = useMemo<SeriesMarker<Time>[]>(
+    () =>
+      activeRangeEvents.map((m) => ({
+        time: m.chartDate as Time,
+        position: m.position,
+        shape: m.shape,
+        color: m.color,
+        text: m.shortLabel,
+      })),
+    [activeRangeEvents]
+  );
 
   const indexByDate = useMemo(() => {
     const map = new Map<string, number>();
@@ -221,6 +319,13 @@ export default function PriceChartPane({ bundle, monoFontFamily }: Props) {
     };
   }, [visibleSeries, effectiveOption]);
 
+  // Sync markers to the active plugin without rebuilding the chart when toggling filters
+  useEffect(() => {
+    latestMarkersRef.current = lwcMarkers;
+    eventsByDateRef.current = eventsByDate;
+    markersPluginRef.current?.setMarkers(lwcMarkers);
+  }, [lwcMarkers, eventsByDate]);
+
   useEffect(() => {
     const el = containerRef.current;
     if (!el || visibleSeries.length === 0) return;
@@ -266,7 +371,8 @@ export default function PriceChartPane({ bundle, monoFontFamily }: Props) {
       },
     });
 
-    // Pane 0: Always render Daily Price (Area or Candlestick)
+    // Pane 0: Always render Daily Price (Area or Candlestick) + SEC/Insider Event Markers
+    let priceSeries: ISeriesApi<SeriesType, Time>;
     if (chartStyle === "CANDLE") {
       const candles = chart.addSeries(CandlestickSeries, {
         upColor: "#10B981",
@@ -290,6 +396,7 @@ export default function PriceChartPane({ bundle, monoFontFamily }: Props) {
         }
       }
       candles.setData(candleData);
+      priceSeries = candles;
     } else {
       const area = chart.addSeries(AreaSeries, {
         lineColor: "#38BDF8",
@@ -305,7 +412,10 @@ export default function PriceChartPane({ bundle, monoFontFamily }: Props) {
         }
       }
       area.setData(areaData);
+      priceSeries = area;
     }
+
+    markersPluginRef.current = createSeriesMarkers(priceSeries, latestMarkersRef.current);
 
     // Pane 1: Either Volume Histogram (in PRICE mode) or Valuation Band (in Metric mode)
     if (effectiveOption) {
@@ -405,7 +515,17 @@ export default function PriceChartPane({ bundle, monoFontFamily }: Props) {
       setHoveredDate(iso);
     });
 
+    chart.subscribeClick((param) => {
+      const iso = timeToIso(param.time);
+      if (iso && eventsByDateRef.current.has(iso)) {
+        setPinnedEvent({ symbol, date: iso });
+      } else {
+        setPinnedEvent(null);
+      }
+    });
+
     return () => {
+      markersPluginRef.current = null;
       chart.remove();
     };
   }, [
@@ -416,6 +536,7 @@ export default function PriceChartPane({ bundle, monoFontFamily }: Props) {
     effectiveOption,
     stats,
     monoFontFamily,
+    symbol,
   ]);
 
   const activeIdx =
@@ -438,7 +559,34 @@ export default function PriceChartPane({ bundle, monoFontFamily }: Props) {
   const activeMetricVal =
     activePoint && effectiveOption ? getScaledMetric(activePoint, effectiveOption) : null;
 
+  // Determine which events to display in the inspector bar (hovered > pinned > latest in range)
+  const validPinnedDate =
+    pinnedEvent && pinnedEvent.symbol === symbol && eventsByDate.has(pinnedEvent.date)
+      ? pinnedEvent.date
+      : null;
+
+  const hoveredEvents = hoveredDate ? eventsByDate.get(hoveredDate) ?? null : null;
+  const pinnedEvents = validPinnedDate ? eventsByDate.get(validPinnedDate) ?? null : null;
+  const latestEventDate =
+    activeRangeEvents.length > 0
+      ? activeRangeEvents[activeRangeEvents.length - 1].chartDate
+      : null;
+  const latestEvents = latestEventDate ? eventsByDate.get(latestEventDate) ?? null : null;
+
+  const inspectorEvents = hoveredEvents ?? pinnedEvents ?? latestEvents;
+  const inspectorMode: "HOVER" | "PINNED" | "LATEST" | null = hoveredEvents
+    ? "HOVER"
+    : pinnedEvents
+      ? "PINNED"
+      : latestEvents
+        ? "LATEST"
+        : null;
+
   const ranges: TimeRange[] = ["1Y", "3Y", "5Y", "ALL"];
+
+  const toggleFilter = (key: keyof PxEventFilters) => {
+    setEventFilters((prev) => ({ ...prev, [key]: !prev[key] }));
+  };
 
   return (
     <div className="flex h-full flex-col overflow-hidden bg-[#0B0E13]">
@@ -489,6 +637,19 @@ export default function PriceChartPane({ bundle, monoFontFamily }: Props) {
               VOL
             </button>
           )}
+
+          <button
+            type="button"
+            title="Toggle SEC Filings (10-K/10-Q/8-K 2.02) & Insider Buy (Code P) Markers"
+            onClick={() => setShowEvents((v) => !v)}
+            className={`rounded border px-1.5 py-0.5 ${
+              showEvents
+                ? "border-amber-500/50 bg-amber-500/15 text-amber-300"
+                : "border-[#263040] text-slate-400 hover:text-slate-200"
+            }`}
+          >
+            EVT{eventCounts.total > 0 ? ` (${activeRangeEvents.length})` : ""}
+          </button>
 
           <div className="flex items-center rounded border border-[#232A34] bg-[#07090C] p-0.5">
             {(["CLOSE", "ADJ"] as PriceBasis[]).map((b) => (
@@ -625,6 +786,114 @@ export default function PriceChartPane({ bundle, monoFontFamily }: Props) {
           </div>
         )}
       </div>
+
+      {/* SEC Filings & Insider Code P Marker Controls + Event Inspector Strip */}
+      {showEvents && (
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#1A2029] bg-[#0B0F15] px-2.5 py-1 font-mono text-[9.5px]">
+          <div className="flex flex-wrap items-center gap-1">
+            <button
+              type="button"
+              onClick={() => toggleFilter("show10K")}
+              className={`rounded border px-1.5 py-0.5 ${
+                eventFilters.show10K
+                  ? "border-amber-500/50 bg-amber-500/15 text-amber-300"
+                  : "border-[#232A34] bg-[#07090C] text-slate-500 hover:text-slate-300"
+              }`}
+            >
+              10-K ({eventCounts.k10})
+            </button>
+            <button
+              type="button"
+              onClick={() => toggleFilter("show10Q")}
+              className={`rounded border px-1.5 py-0.5 ${
+                eventFilters.show10Q
+                  ? "border-sky-500/50 bg-sky-500/15 text-sky-300"
+                  : "border-[#232A34] bg-[#07090C] text-slate-500 hover:text-slate-300"
+              }`}
+            >
+              10-Q ({eventCounts.q10})
+            </button>
+            <button
+              type="button"
+              onClick={() => toggleFilter("show8K202")}
+              title="SEC Form 8-K Item 2.02 (Earnings Releases)"
+              className={`rounded border px-1.5 py-0.5 ${
+                eventFilters.show8K202
+                  ? "border-purple-500/50 bg-purple-500/15 text-purple-300"
+                  : "border-[#232A34] bg-[#07090C] text-slate-500 hover:text-slate-300"
+              }`}
+            >
+              8-K 2.02 ({eventCounts.earn8k})
+            </button>
+            <button
+              type="button"
+              onClick={() => toggleFilter("showBuyP")}
+              title="SEC Form 4 Open-Market Insider Cash Buys (Code P)"
+              className={`rounded border px-1.5 py-0.5 ${
+                eventFilters.showBuyP
+                  ? "border-emerald-500/50 bg-emerald-500/15 text-emerald-300"
+                  : "border-[#232A34] bg-[#07090C] text-slate-500 hover:text-slate-300"
+              }`}
+            >
+              BUY P ({eventCounts.buyP})
+            </button>
+          </div>
+
+          <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+            {inspectorEvents && inspectorMode ? (
+              <>
+                <span className="text-slate-500">
+                  {inspectorMode === "PINNED"
+                    ? "PINNED"
+                    : inspectorMode === "HOVER"
+                      ? "EVENT"
+                      : "LATEST"}{" "}
+                  {inspectorEvents[0].eventDate}:
+                </span>
+                {inspectorEvents.map((ev) => (
+                  <span
+                    key={ev.id}
+                    title={`${ev.title} — ${ev.detail} (Click a marked bar to pin)`}
+                    className={`inline-flex max-w-[340px] items-center gap-1 rounded border px-1.5 py-0.5 ${eventPillClasses(
+                      ev.kind
+                    )}`}
+                  >
+                    <strong className="shrink-0">{ev.shortLabel}</strong>
+                    <span className="truncate font-sans text-[10px]">
+                      {ev.kind === "BUY_P" ? `${ev.title} · ${ev.detail}` : ev.detail}
+                    </span>
+                    {ev.secUrl && (
+                      <a
+                        href={ev.secUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        title="Open SEC filing"
+                        className="ml-0.5 inline-flex shrink-0 items-center text-slate-200 hover:text-white"
+                      >
+                        <ExternalLink className="h-2.5 w-2.5" />
+                      </a>
+                    )}
+                  </span>
+                ))}
+                {inspectorMode === "PINNED" && (
+                  <button
+                    type="button"
+                    onClick={() => setPinnedEvent(null)}
+                    title="Clear pinned event"
+                    className="rounded border border-[#263040] p-0.5 text-slate-400 hover:text-slate-200"
+                  >
+                    <X className="h-2.5 w-2.5" />
+                  </button>
+                )}
+              </>
+            ) : (
+              <span className="text-slate-500">
+                No active filing or insider buy markers in {range} range
+              </span>
+            )}
+          </div>
+        </div>
+      )}
 
       {/* Lightweight Charts Canvas Container */}
       <div className="relative min-h-0 flex-1">
