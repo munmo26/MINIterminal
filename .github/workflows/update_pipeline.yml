@@ -18,7 +18,12 @@ on:
           - full
           - fast
       full_refresh_prices:
-        description: "Re-download full 2020+ price history"
+        description: "Re-download full 2020+ price & SPY benchmark history"
+        required: false
+        default: false
+        type: boolean
+      force_insiders:
+        description: "Force full re-parse of trailing 365D Form 4 XMLs (slow)"
         required: false
         default: false
         type: boolean
@@ -30,7 +35,7 @@ concurrency:
 jobs:
   update-neon:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 45
 
     steps:
       - name: Checkout repository
@@ -52,11 +57,15 @@ jobs:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
           SEC_USER_AGENT: ${{ secrets.SEC_USER_AGENT }}
           FMP_API_KEY: ${{ secrets.FMP_API_KEY }}
+          FRED_API_KEY: ${{ secrets.FRED_API_KEY }}
         run: |
           if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
             ARGS="--mode ${{ inputs.mode }}"
             if [ "${{ inputs.full_refresh_prices }}" = "true" ]; then
               ARGS="$ARGS --full-refresh-prices"
+            fi
+            if [ "${{ inputs.force_insiders }}" = "true" ]; then
+              ARGS="$ARGS --force-insiders"
             fi
           elif [ "${{ github.event.schedule }}" = "0 6 * * 6" ]; then
             ARGS="--mode full --full-refresh-prices"

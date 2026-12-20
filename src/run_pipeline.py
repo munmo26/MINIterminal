@@ -38,6 +38,11 @@ def main():
         action="store_true",
         help="Skip final audit_data summary.",
     )
+    parser.add_argument(
+        "--force-insiders",
+        action="store_true",
+        help="Force full re-fetch & re-parse of all trailing Form 4 XMLs (slow; off by default even in full mode).",
+    )
     args = parser.parse_args()
 
     py = sys.executable
@@ -58,7 +63,7 @@ def main():
     steps.append(("Fetch US Treasury & Macro Rates (FRED)", macro_cmd))
 
     bench_cmd = [py, "-m", "src.fetch_benchmark_prices", "--save", "--quiet"]
-    if args.mode == "full":
+    if args.mode == "full" or args.full_refresh_prices:
         bench_cmd.append("--force")
     steps.append(("Fetch Market Benchmark Prices (SPY)", bench_cmd))
 
@@ -89,7 +94,7 @@ def main():
         steps.append(("Fetch SEC Filings & 8-K Events (S&P 100)", fil_cmd))
 
         ins_cmd = [py, "-m", "src.fetch_insiders_sec", "--sp100", "--save", "--quiet"]
-        if args.mode == "full":
+        if args.force_insiders:
             ins_cmd.append("--force")
         steps.append(("Fetch SEC Form 4 Insider Trades (S&P 100)", ins_cmd))
 
