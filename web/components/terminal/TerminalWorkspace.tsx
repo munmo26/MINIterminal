@@ -119,6 +119,26 @@ function TerminalWorkspaceClient({ initialData }: Props) {
     }
   }, []);
 
+  const retrySymbol = useCallback(
+    (raw: string) => {
+      const sym = raw.trim().toUpperCase();
+      if (!sym) return;
+      if (sym in bundleErrorsRef.current) {
+        const next = { ...bundleErrorsRef.current };
+        delete next[sym];
+        bundleErrorsRef.current = next;
+      }
+      setBundleErrors((prev) => {
+        if (!(sym in prev)) return prev;
+        const next = { ...prev };
+        delete next[sym];
+        return next;
+      });
+      requestSymbols([sym]);
+    },
+    [requestSymbols]
+  );
+
   // Persist workspace state on every change
   useEffect(() => {
     saveWorkspaceState(workspace);
@@ -158,7 +178,7 @@ function TerminalWorkspaceClient({ initialData }: Props) {
 
   useEffect(() => {
     requestSymbols(neededSymbols);
-  }, [neededSymbols, bundles, bundleErrors, requestSymbols]);
+  }, [neededSymbols, requestSymbols]);
 
   const needsBenchmark = useMemo(
     () =>
@@ -183,17 +203,30 @@ function TerminalWorkspaceClient({ initialData }: Props) {
   }, [needsBenchmark]);
 
   function handleCommand(sym: string | null, mod: ModuleId | null) {
-    setWorkspace((prev) => ({
-      ...prev,
-      activeSymbol: sym ?? prev.activeSymbol,
-      panes: mod
-        ? prev.panes.map((p) =>
-            p.id === prev.activePaneId
-              ? { ...p, module: mod, symbol: sym ?? p.symbol }
-              : p
-          )
-        : prev.panes,
-    }));
+    setWorkspace((prev) => {
+      const visibleIds = prev.maximizedPaneId
+        ? [prev.maximizedPaneId]
+        : prev.layout === "1"
+          ? ["p1"]
+          : prev.layout === "2H" || prev.layout === "2V"
+            ? ["p1", "p2"]
+            : ["p1", "p2", "p3", "p4"];
+      const targetPaneId = visibleIds.includes(prev.activePaneId)
+        ? prev.activePaneId
+        : visibleIds[0];
+      return {
+        ...prev,
+        activeSymbol: sym ?? prev.activeSymbol,
+        activePaneId: targetPaneId,
+        panes: mod
+          ? prev.panes.map((p) =>
+              p.id === targetPaneId
+                ? { ...p, module: mod, symbol: sym ?? p.symbol }
+                : p
+            )
+          : prev.panes,
+      };
+    });
   }
 
   function updatePane(id: string, patch: Partial<PaneState>) {
@@ -264,8 +297,16 @@ function TerminalWorkspaceClient({ initialData }: Props) {
 
     if (err) {
       return (
-        <div className="flex h-full items-center justify-center p-4 font-mono text-xs text-rose-400">
+        <div className="flex h-full flex-col items-center justify-center gap-1 p-4 font-mono text-xs text-rose-400">
           Failed to load {sym}: {err}
+        
+          <button
+            type="button"
+            onClick={() => retrySymbol(sym)}
+            className="mt-2 rounded border border-amber-500/50 bg-amber-500/15 px-2.5 py-1 font-mono text-[10px] font-semibold text-amber-300 hover:bg-amber-500/25"
+          >
+            RETRY {sym}
+          </button>
         </div>
       );
     }
@@ -336,7 +377,7 @@ function TerminalWorkspaceClient({ initialData }: Props) {
     if (pane.module === "PORT") {
       return (
         <PortPane
-          activeSymbol={pane.symbol}
+          activeSymbol={sym}
           benchmark={benchmark}
           macroSnapshot={initialData.macroSnapshot}
           rows={initialData.rows}
@@ -407,7 +448,18 @@ function TerminalWorkspaceClient({ initialData }: Props) {
         layout={layout}
         latestCalcDate={initialData.latestCalcDate}
         onLayoutChange={(m: LayoutMode) =>
-          setWorkspace((prev) => ({ ...prev, layout: m, maximizedPaneId: null }))
+          setWorkspace((prev) => {
+            const visibleIds =
+              m === "1"
+                ? ["p1"]
+                : m === "2H" || m === "2V"
+                  ? ["p1", "p2"]
+                  : ["p1", "p2", "p3", "p4"];
+            const nextActive = visibleIds.includes(prev.activePaneId)
+              ? prev.activePaneId
+              : visibleIds[0];
+            return { ...prev, layout: m, maximizedPaneId: null, activePaneId: nextActive };
+          })
         }
         onCommand={handleCommand}
         onOpenFontSettings={() => setFontModalOpen(true)}

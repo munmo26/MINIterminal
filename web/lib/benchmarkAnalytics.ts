@@ -102,11 +102,11 @@ export function computeBenchmarkMetrics(
   let varAct = 0;
 
   let upCount = 0;
-  let upProdA = 1;
-  let upProdB = 1;
+  let upSumA = 0;
+  let upSumB = 0;
   let downCount = 0;
-  let downProdA = 1;
-  let downProdB = 1;
+  let downSumA = 0;
+  let downSumB = 0;
   let benchTotalProd = 1;
 
   for (let i = 0; i < n; i++) {
@@ -121,12 +121,12 @@ export function computeBenchmarkMetrics(
 
     if (rb[i] > 0) {
       upCount += 1;
-      upProdA *= 1 + ra[i];
-      upProdB *= 1 + rb[i];
+      upSumA += ra[i];
+      upSumB += rb[i];
     } else if (rb[i] < 0) {
       downCount += 1;
-      downProdA *= 1 + ra[i];
-      downProdB *= 1 + rb[i];
+      downSumA += ra[i];
+      downSumB += rb[i];
     }
   }
 
@@ -145,18 +145,15 @@ export function computeBenchmarkMetrics(
   const treynorRatio =
     beta !== null && Math.abs(beta) > 0.05 ? ((meanA - rfDaily) * 252) / beta : null;
 
+  // Standard daily Up/Down Capture = Mean(R_asset | R_bench > 0) / Mean(R_bench | R_bench > 0)
   let upCapture: number | null = null;
-  if (upCount >= 5 && upProdA > 0 && upProdB > 1 + 1e-6) {
-    const annA = Math.pow(upProdA, 252 / upCount) - 1;
-    const annB = Math.pow(upProdB, 252 / upCount) - 1;
-    if (Math.abs(annB) > 1e-6) upCapture = annA / annB;
+  if (upCount >= 5 && upSumB > 1e-9) {
+    upCapture = (upSumA / upCount) / (upSumB / upCount);
   }
 
   let downCapture: number | null = null;
-  if (downCount >= 5 && downProdA > 0 && downProdB > 0 && downProdB < 1 - 1e-6) {
-    const annA = Math.pow(downProdA, 252 / downCount) - 1;
-    const annB = Math.pow(downProdB, 252 / downCount) - 1;
-    if (Math.abs(annB) > 1e-6) downCapture = annA / annB;
+  if (downCount >= 5 && downSumB < -1e-9) {
+    downCapture = (downSumA / downCount) / (downSumB / downCount);
   }
 
   const benchCagr = benchTotalProd > 0 ? Math.pow(benchTotalProd, 252 / n) - 1 : null;

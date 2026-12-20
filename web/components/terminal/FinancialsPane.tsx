@@ -330,7 +330,7 @@ export default function FinancialsPane({ bundle }: Props) {
                         {isPatched && (
                           <span
                             title={`Verified supplemental patch on ${spec.patchKey}`}
-                            className="mr-1 rounded bg-amber-500/20 px-1 text-[9px] text-amber-300"
+                            className="mr-1.5 inline-block rounded bg-amber-500/20 px-1 text-[9px] text-amber-300"
                           >
                             P
                           </span>

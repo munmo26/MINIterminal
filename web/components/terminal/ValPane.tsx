@@ -153,10 +153,13 @@ function runDcfModel(params: {
   let prevCf = baseCf;
   let pvExplicit = 0;
 
+  const fadeTargetGrowth =
+    terminalMethod === "GORDON" ? terminalGrowth : Math.min(stage1Growth, 0.03);
+
   for (let t = 1; t <= horizon; t++) {
     const g =
       fadeGrowth && horizon > 1
-        ? stage1Growth + ((terminalGrowth - stage1Growth) * (t - 1)) / (horizon - 1)
+        ? stage1Growth + ((fadeTargetGrowth - stage1Growth) * (t - 1)) / (horizon - 1)
         : stage1Growth;
     const cf = prevCf * (1 + g);
     const df = Math.pow(1 + wacc, t);
@@ -440,7 +443,9 @@ export default function ValPane({ bundle, macroSnapshot }: Props) {
 
     const kePct = parseFinite(overrides.finKePct ?? "10.0", 10.0);
     const defaultFinG =
-      sgr !== null ? clamp(sgr * 100, 1.0, Math.max(1.0, kePct - 1.5)).toFixed(1) : "4.0";
+      sgr !== null
+        ? clamp(sgr * 100, 1.0, Math.min(4.0, Math.max(1.0, kePct - 1.5))).toFixed(1)
+        : "3.5";
     const gPct = parseFinite(overrides.finGrowthPct ?? defaultFinG, 4.0);
 
     const ke = kePct / 100;
@@ -767,11 +772,11 @@ export default function ValPane({ bundle, macroSnapshot }: Props) {
           {live10y && (
             <button
               type="button"
-              title={`Live US 10Y Treasury DGS10 (${live10y.value.toFixed(2)}% on ${live10y.date}) ? click to apply bottom-up WACC ${(computedWacc * 100).toFixed(2)}%`}
+              title={`Live US 10Y Treasury DGS10 (${live10y.value.toFixed(2)}% on ${live10y.date}) → click to apply bottom-up WACC ${(computedWacc * 100).toFixed(2)}%`}
               onClick={() => patchOverrides({ waccPct: (computedWacc * 100).toFixed(2) })}
               className="rounded border border-amber-500/30 bg-amber-500/10 px-1.5 py-0.5 text-amber-200 hover:bg-amber-500/20"
             >
-              10Y {live10y.value.toFixed(2)}% ? WACC {(computedWacc * 100).toFixed(1)}%
+              10Y {live10y.value.toFixed(2)}% → WACC {(computedWacc * 100).toFixed(1)}%
             </button>
           )}
           <button

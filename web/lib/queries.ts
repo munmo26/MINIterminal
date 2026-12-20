@@ -26,12 +26,26 @@ function toNum(value: unknown): number | null {
   return Number.isFinite(n) ? n : null;
 }
 
+export async function getValidSymbols(): Promise<string[]> {
+  "use cache";
+  cacheLife("hours");
+  cacheTag("market-data");
+
+  const rows = await sql`
+    SELECT symbol
+    FROM companies
+    ORDER BY symbol ASC;
+  `;
+  return rows.map((r) => String(r.symbol));
+}
+
 export async function getScreenerData(): Promise<ScreenerPayload> {
   "use cache";
   cacheLife("hours");
   cacheTag("market-data");
 
-  const rawRows = await sql`
+  const [rawRows, macroLatestRaw] = await Promise.all([
+    sql`
     WITH patched AS (
       SELECT DISTINCT symbol
       FROM fundamentals
@@ -50,13 +64,14 @@ export async function getScreenerData(): Promise<ScreenerPayload> {
         SUM(COALESCE(it.transaction_value, 0)) FILTER (WHERE it.transaction_code = 'S' AND it.is_10b5_1) AS insider_plan_sell_90d,
         COALESCE(SUM(COALESCE(it.transaction_value, 0)) FILTER (WHERE it.transaction_code = 'P'), 0)
           - COALESCE(SUM(COALESCE(it.transaction_value, 0)) FILTER (WHERE it.transaction_code = 'S'), 0) AS insider_net_90d,
-        COALESCE(SUM(COALESCE(it.transaction_value, 0)) FILTER (WHERE it.transaction_code = 'P'), 0)
+        COALESCE(SUM(COALESCE(it.transaction_value, 0)) FILTER (WHERE it.transaction_code = 'P' AND NOT it.is_10b5_1), 0)
           - COALESCE(SUM(COALESCE(it.transaction_value, 0)) FILTER (WHERE it.transaction_code = 'S' AND NOT it.is_10b5_1), 0) AS insider_net_ex10b5_90d
       FROM insider_transactions it
       CROSS JOIN ins_anchor a
       WHERE a.max_dt IS NOT NULL
         AND it.transaction_code IN ('P', 'S')
         AND COALESCE(it.transaction_date, it.filing_date) >= (a.max_dt - INTERVAL '90 days')
+        AND COALESCE(it.transaction_date, it.filing_date) <= a.max_dt
       GROUP BY it.symbol
     )
     SELECT
@@ -155,7 +170,16 @@ export async function getScreenerData(): Promise<ScreenerPayload> {
     LEFT JOIN patched pt ON pt.symbol = c.symbol
     LEFT JOIN ins90 ins ON ins.symbol = c.symbol
     ORDER BY lr.market_cap DESC NULLS LAST, c.symbol ASC;
-  `;
+  `,
+    sql`
+    SELECT DISTINCT ON (m.series_id)
+      m.series_id,
+      TO_CHAR(m.obs_date, 'YYYY-MM-DD') AS obs_date_str,
+      m.value
+    FROM macro_rates m
+    ORDER BY m.series_id, m.obs_date DESC;
+  `,
+  ]);
 
   const rows: ScreenerRow[] = rawRows.map((r) => {
     const sector = String(r.sector ?? "Unknown");
@@ -237,20 +261,12 @@ export async function getScreenerData(): Promise<ScreenerPayload> {
     null
   );
 
-  const macroLatestRaw = await sql`
-    SELECT DISTINCT ON (series_id)
-      series_id,
-      TO_CHAR(obs_date, 'YYYY-MM-DD') AS obs_date,
-      value
-    FROM macro_rates
-    ORDER BY series_id, obs_date DESC;
-  `;
 
   const latestMacro: Record<string, MacroLatestEntry> = {};
   let macroAsOf: string | null = null;
   for (const mr of macroLatestRaw) {
     const val = toNum(mr.value);
-    const dt = mr.obs_date ? String(mr.obs_date) : null;
+    const dt = mr.obs_date_str ? String(mr.obs_date_str) : null;
     const sid = mr.series_id ? String(mr.series_id) : null;
     if (sid && dt && val !== null) {
       latestMacro[sid] = { value: val, date: dt };
@@ -410,7 +426,7 @@ export async function getSymbolBundle(rawSymbol: string): Promise<SymbolBundle |
   ]);
 
   const dailySeries: DailySeriesPoint[] = dailyRaw.map((r) => ({
-    date: String(r.date),
+    date: String(r.date_str),
     open: toNum(r.open),
     high: toNum(r.high),
     low: toNum(r.low),
@@ -601,11 +617,11 @@ export async function getMacroRatesHistory(): Promise<MacroHistoryPayload> {
 
   const raw = await sql`
     SELECT
-      series_id,
-      TO_CHAR(obs_date, 'YYYY-MM-DD') AS obs_date,
-      value
-    FROM macro_rates
-    ORDER BY series_id ASC, obs_date ASC;
+      m.series_id,
+      TO_CHAR(m.obs_date, 'YYYY-MM-DD') AS obs_date_str,
+      m.value
+    FROM macro_rates m
+    ORDER BY m.series_id ASC, m.obs_date ASC;
   `;
 
   const series: Record<string, MacroRatePoint[]> = {};
@@ -613,7 +629,7 @@ export async function getMacroRatesHistory(): Promise<MacroHistoryPayload> {
 
   for (const r of raw) {
     const sid = String(r.series_id);
-    const dt = String(r.obs_date);
+    const dt = String(r.obs_date_str);
     const val = toNum(r.value);
     if (val === null) continue;
     if (!series[sid]) series[sid] = [];
@@ -636,19 +652,19 @@ export async function getBenchmarkSeries(symbol = "SPY"): Promise<BenchmarkPaylo
   const sym = symbol.trim().toUpperCase() || "SPY";
   const raw = await sql`
     SELECT
-      TO_CHAR(date, 'YYYY-MM-DD') AS date,
-      close,
-      adj_close
-    FROM benchmark_prices
-    WHERE symbol = ${sym}
-    ORDER BY date ASC;
+      TO_CHAR(bp.date, 'YYYY-MM-DD') AS date_str,
+      bp.close,
+      bp.adj_close
+    FROM benchmark_prices bp
+    WHERE bp.symbol = ${sym}
+    ORDER BY bp.date ASC;
   `;
 
   const points: BenchmarkPoint[] = [];
   for (const r of raw) {
     const close = toNum(r.close);
     const adjClose = toNum(r.adj_close) ?? close;
-    if (r.date && close !== null && adjClose !== null) {
+    if (r.date_str && close !== null && adjClose !== null) {
       points.push({
         date: String(r.date),
         close,

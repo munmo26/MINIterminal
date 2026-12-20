@@ -159,6 +159,7 @@ export default function GptrPane({ bundle }: Props) {
 
   const analytics = useMemo(() => {
     let buyUsd = 0;
+    let discBuyUsd = 0;
     let buyCount = 0;
     const buyInsiders = new Set<string>();
 
@@ -206,6 +207,7 @@ export default function GptrPane({ bundle }: Props) {
 
         if (code === "P") {
           buyUsd += val;
+          if (!t.is10b51) discBuyUsd += val;
           buyCount += 1;
           buyInsiders.add(key);
           cur.buyUsd += val;
@@ -247,7 +249,7 @@ export default function GptrPane({ bundle }: Props) {
     const totalSellCount = discSellCount + plannedSellCount;
     const plannedShare = totalSellUsd > 0 ? plannedSellUsd / totalSellUsd : null;
     const netAllUsd = buyUsd - totalSellUsd;
-    const netDiscUsd = buyUsd - discSellUsd;
+    const netDiscUsd = discBuyUsd - discSellUsd;
     const netPctMcap =
       liveMcap !== null && liveMcap > 0 ? (netAllUsd / liveMcap) * 100 : null;
 

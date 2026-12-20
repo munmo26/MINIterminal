@@ -238,7 +238,7 @@ export default function GuideModal({ open, onClose }: Props) {
                 <strong>DCF Valuation {"&"} Reverse DCF:</strong> Two-stage enterprise DCF
                 anchored to real SEC <code>FCFF TTM</code>, <code>FCF TTM</code>, or{" "}
                 <code>3Y AVG FCF</code> and live Net Debt bridges, with a Bottom-Up WACC helper,
-                Gordon Growth / Exit Multiple 5{"?"}5 sensitivity matrix, and bisection{" "}
+                Gordon Growth / Exit Multiple 5{"×"}5 sensitivity matrix, and bisection{" "}
                 <code>Reverse DCF</code> compared against historical SEC CAGRs (Justified P/B model
                 for Financials).
               </div>
@@ -262,9 +262,9 @@ export default function GuideModal({ open, onClose }: Props) {
                   CRV
                 </span>{" "}
                 <strong>US Treasury Yield Curve {"&"} Macro Rates:</strong> Live 9-tenor US
-                Treasury curve (<code>1M</code>?<code>30Y</code>) with 1M/3M/1Y shift overlays,
+                Treasury curve (<code>1M</code>–<code>30Y</code>) with 1M/3M/1Y shift overlays,
                 recession spreads (<code>10Y-2Y</code>, <code>10Y-3M</code>), real 10Y yield (
-                <code>DGS10 ? T10YIE</code>), Fed Funds, and US HY OAS from Neon. Automatically
+                <code>DGS10 − T10YIE</code>), Fed Funds, and US HY OAS from Neon. Automatically
                 seeds live <code>DGS3MO</code> into <code>RISK</code>/<code>PORT</code> and{" "}
                 <code>DGS10</code> into <code>VAL</code>.
               </div>

@@ -496,6 +496,8 @@ export default function PortPane({
     const eqVals = activeSyms.map(() => 100 * eqW);
     const cumPnl = new Array<number>(nSyms).fill(0);
     const symRets: number[][] = activeSyms.map(() => []);
+    const symContribRets: number[][] = activeSyms.map(() => []);
+    const symWeightSum = new Array<number>(nSyms).fill(0);
     const portRets: number[] = [];
 
     const equitySeries: { date: string; value: number }[] = [
@@ -511,7 +513,8 @@ export default function PortPane({
     for (let t = 1; t < nDates; t++) {
       const prevDt = commonDates[t - 1];
       const currDt = commonDates[t];
-      const monthChanged = prevDt.slice(0, 7) !== currDt.slice(0, 7);
+      const monthEndsToday =
+        t + 1 < nDates && currDt.slice(0, 7) !== commonDates[t + 1].slice(0, 7);
 
       let nextPortVal = 0;
       let nextEqVal = 0;
@@ -522,6 +525,10 @@ export default function PortPane({
         symRets[i].push(r);
 
         const prevAlloc = vals[i];
+        const wPrev = portVal > 0 ? prevAlloc / portVal : wVec[i];
+        symWeightSum[i] += wPrev;
+        symContribRets[i].push(wPrev * r);
+
         cumPnl[i] += prevAlloc * r;
         vals[i] = prevAlloc * (1 + r);
         nextPortVal += vals[i];
@@ -538,7 +545,7 @@ export default function PortPane({
       equitySeries.push({ date: currDt, value: portVal });
       eqBenchSeries.push({ date: currDt, value: eqPortVal });
 
-      if (rebalMode === "DAILY" || (rebalMode === "MONTHLY" && monthChanged)) {
+      if (rebalMode === "DAILY" || (rebalMode === "MONTHLY" && monthEndsToday)) {
         for (let i = 0; i < nSyms; i++) {
           vals[i] = portVal * wVec[i];
           eqVals[i] = eqPortVal * eqW;
@@ -650,19 +657,22 @@ export default function PortPane({
     for (let i = 0; i < nSyms; i++) {
       const arr = symRets[i];
       const mi = arr.reduce((s, x) => s + x, 0) / nRets;
+      const cArr = symContribRets[i];
+      const mci = cArr.reduce((s, x) => s + x, 0) / nRets;
       let vi = 0;
-      let covIp = 0;
+      let covContribP = 0;
       for (let t = 0; t < nRets; t++) {
         const di = arr[t] - mi;
         vi += di * di;
-        covIp += di * (portRets[t] - meanR);
+        covContribP += (cArr[t] - mci) * (portRets[t] - meanR);
       }
       vi /= Math.max(1, nRets - 1);
-      covIp /= Math.max(1, nRets - 1);
+      covContribP /= Math.max(1, nRets - 1);
       const volI = Math.sqrt(vi) * Math.sqrt(252);
       symVols.push(volI);
-      weightedIndVol += wVec[i] * volI;
-      rawRiskContribs.push(wVec[i] * covIp);
+      const avgW = symWeightSum[i] / nRets;
+      weightedIndVol += avgW * volI;
+      rawRiskContribs.push(covContribP);
     }
 
     const totalRiskContrib = rawRiskContribs.reduce((s, x) => s + x, 0);
@@ -1349,17 +1359,17 @@ export default function PortPane({
                   <div className="mt-0.5 text-sm font-bold text-sky-300">
                     {backtest.benchMetrics.beta !== null
                       ? backtest.benchMetrics.beta.toFixed(2)
-                      : "?"}
+                      : "—"}
                   </div>
                   <div className="text-[9px] text-slate-500">
-                    R?{" "}
+                    R²{" "}
                     {backtest.benchMetrics.rSquared !== null
                       ? `${(backtest.benchMetrics.rSquared * 100).toFixed(1)}%`
-                      : "?"}{" "}
-                    ? r=
+                      : "—"}{" "}
+                    · r=
                     {backtest.benchMetrics.corr !== null
                       ? backtest.benchMetrics.corr.toFixed(2)
-                      : "?"}
+                      : "—"}
                   </div>
                 </div>
 
@@ -1398,13 +1408,13 @@ export default function PortPane({
                   >
                     {backtest.benchMetrics.informationRatio !== null
                       ? backtest.benchMetrics.informationRatio.toFixed(2)
-                      : "?"}
+                      : "—"}
                   </div>
                   <div className="text-[9px] text-slate-500">
                     TREYNOR{" "}
                     {backtest.benchMetrics.treynorRatio !== null
                       ? backtest.benchMetrics.treynorRatio.toFixed(2)
-                      : "?"}
+                      : "—"}
                   </div>
                 </div>
 
@@ -1422,7 +1432,7 @@ export default function PortPane({
                 </div>
 
                 <div
-                  title="Geometric Up / Down Market Capture Ratios vs active benchmark"
+                  title="Arithmetic Mean Up / Down Market Capture Ratios on positive vs negative benchmark days"
                   className="rounded border border-[#232A34] bg-[#0D1219] p-2 font-mono"
                 >
                   <div className="text-[9px] text-slate-400">UP / DOWN CAPTURE</div>
@@ -1430,19 +1440,20 @@ export default function PortPane({
                     <span className="text-emerald-400">
                       {backtest.benchMetrics.upCapture !== null
                         ? `${(backtest.benchMetrics.upCapture * 100).toFixed(0)}%`
-                        : "?"}
+                        : "—"}
                     </span>
                     <span className="mx-1 text-slate-600">/</span>
                     <span className="text-rose-300">
                       {backtest.benchMetrics.downCapture !== null
                         ? `${(backtest.benchMetrics.downCapture * 100).toFixed(0)}%`
-                        : "?"}
+                        : "—"}
                     </span>
                   </div>
                   <div className="text-[9px] text-slate-500">
                     {backtest.benchMetrics.upCapture !== null &&
-                    backtest.benchMetrics.downCapture !== null
-                      ? `RATIO ${(backtest.benchMetrics.upCapture / Math.max(0.01, backtest.benchMetrics.downCapture)).toFixed(2)}x`
+                    backtest.benchMetrics.downCapture !== null &&
+                    backtest.benchMetrics.downCapture > 0.01
+                      ? `RATIO ${(backtest.benchMetrics.upCapture / backtest.benchMetrics.downCapture).toFixed(2)}x`
                       : "CAPTURE"}
                   </div>
                 </div>
@@ -1505,7 +1516,7 @@ export default function PortPane({
                       {backtest.loadedCount}/{holdings.length} loaded • {backtest.nDays}D (
                       {backtest.dates[0]} → {backtest.dates[backtest.dates.length - 1]})
                       {backtest.benchTotalReturn !== null && benchLabel
-                        ? ` • ALPHA ${fmtSignedPct(backtest.totalReturn - backtest.benchTotalReturn)}`
+                        ? ` • SPREAD ${fmtSignedPct(backtest.totalReturn - backtest.benchTotalReturn)}`
                         : ""}
                     </span>
                   )}

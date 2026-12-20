@@ -783,7 +783,7 @@ export default function RiskPane({
         <div className="flex flex-wrap items-center gap-1.5">
           {/* Explicit Risk-Free Rate Input */}
           <label
-            title="Annual risk-free rate (%) used for Sharpe & Sortino. Defaults to 0.0% (no hardcoded assumption)."
+            title="Annual risk-free rate (%) used for Sharpe, Sortino, Jensen Alpha & Treynor (defaults to live US 3M T-Bill DGS3MO)."
             className="flex items-center gap-1 rounded border border-[#232A34] bg-[#07090C] px-1.5 py-0.5 text-slate-400"
           >
             <span title={live3m ? `Defaulted to live US 3M T-Bill DGS3MO (${live3m.value.toFixed(2)}% on ${live3m.date})` : "Annual Risk-Free Rate (%)"}>Rf%{live3m ? " 3M" : ""}</span>
@@ -995,7 +995,7 @@ export default function RiskPane({
                   {fmtPct2(refBenchMetrics.trackingError)}
                 </div>
                 <div className="text-[9px] text-slate-500">
-                  R? {refBenchMetrics.rSquared !== null ? `${(refBenchMetrics.rSquared * 100).toFixed(1)}%` : "?"}
+                  R² {refBenchMetrics.rSquared !== null ? `${(refBenchMetrics.rSquared * 100).toFixed(1)}%` : "—"}
                 </div>
               </div>
 
@@ -1019,7 +1019,7 @@ export default function RiskPane({
               </div>
 
               <div
-                title="Geometric annualized Up / Down Market Capture Ratios vs reference benchmark"
+                title="Arithmetic Mean Up / Down Market Capture Ratios on positive vs negative reference days"
                 className="rounded border border-[#232A34] bg-[#0D1219] p-2 font-mono"
               >
                 <div className="text-[9px] text-slate-400">UP / DOWN CAPTURE</div>
@@ -1027,18 +1027,20 @@ export default function RiskPane({
                   <span className="text-emerald-400">
                     {refBenchMetrics.upCapture !== null
                       ? `${(refBenchMetrics.upCapture * 100).toFixed(0)}%`
-                      : "?"}
+                      : "—"}
                   </span>
                   <span className="mx-1 text-slate-600">/</span>
                   <span className="text-rose-300">
                     {refBenchMetrics.downCapture !== null
                       ? `${(refBenchMetrics.downCapture * 100).toFixed(0)}%`
-                      : "?"}
+                      : "—"}
                   </span>
                 </div>
                 <div className="text-[9px] text-slate-500">
-                  {refBenchMetrics.upCapture !== null && refBenchMetrics.downCapture !== null
-                    ? `RATIO ${(refBenchMetrics.upCapture / Math.max(0.01, refBenchMetrics.downCapture)).toFixed(2)}x`
+                  {refBenchMetrics.upCapture !== null &&
+                  refBenchMetrics.downCapture !== null &&
+                  refBenchMetrics.downCapture > 0.01
+                    ? `RATIO ${(refBenchMetrics.upCapture / refBenchMetrics.downCapture).toFixed(2)}x`
                     : "vs " + refSymbol}
                 </div>
               </div>
