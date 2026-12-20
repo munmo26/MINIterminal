@@ -420,6 +420,10 @@ def init_db():
         END $$;
         """,
         """
+        ALTER TABLE companies
+            ADD COLUMN IF NOT EXISTS insiders_synced_date DATE;
+        """,
+        """
         CREATE TABLE IF NOT EXISTS benchmark_prices (
             symbol TEXT NOT NULL,
             date DATE NOT NULL,

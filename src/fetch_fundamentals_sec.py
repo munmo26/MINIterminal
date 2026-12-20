@@ -1230,38 +1230,55 @@ def parse_sec_fundamentals(
     fy_groups: list[dict] = []
     assigned_q_dates: set[date] = set()
 
+    def _quarter_slot_score(qd: date, gap: int, target_gap: int) -> tuple[int, int, int, int]:
+        fd = q_filing.get(qd)
+        has_timely_fd = 1 if (fd is not None and 0 <= (fd - qd).days <= 120) else 0
+        has_assets = 1 if inst["total_assets"].get(qd) is not None else 0
+        has_equity = 1 if inst["shareholders_equity"].get(qd) is not None else 0
+        return (has_timely_fd, has_assets, has_equity, -abs(gap - target_gap))
+
+    def _assign_quarter_slot(
+        slot_map: dict[str, date],
+        slot_scores: dict[str, tuple[int, int, int, int]],
+        slot: str,
+        qd: date,
+        gap: int,
+        target_gap: int,
+    ):
+        score = _quarter_slot_score(qd, gap, target_gap)
+        if slot not in slot_map or score > slot_scores[slot]:
+            slot_map[slot] = qd
+            slot_scores[slot] = score
+        assigned_q_dates.add(qd)
+
     for i, fy_end in enumerate(fy_dates):
         prev_fy = fy_dates[i - 1] if i > 0 else (fy_end - timedelta(days=380))
-        q_map = {}
+        q_map: dict[str, date] = {}
+        q_scores: dict[str, tuple[int, int, int, int]] = {}
         for qd in q_dates:
             if prev_fy < qd < fy_end:
                 gap = (fy_end - qd).days
                 if 240 <= gap <= 305:
-                    q_map["Q1"] = qd
-                    assigned_q_dates.add(qd)
+                    _assign_quarter_slot(q_map, q_scores, "Q1", qd, gap, 273)
                 elif 150 <= gap <= 215:
-                    q_map["Q2"] = qd
-                    assigned_q_dates.add(qd)
+                    _assign_quarter_slot(q_map, q_scores, "Q2", qd, gap, 182)
                 elif 60 <= gap <= 125:
-                    q_map["Q3"] = qd
-                    assigned_q_dates.add(qd)
+                    _assign_quarter_slot(q_map, q_scores, "Q3", qd, gap, 91)
         fy_groups.append({"fy_end": fy_end, "quarters": q_map})
 
     if fy_dates:
         latest_fy = fy_dates[-1]
-        in_prog = {}
+        in_prog: dict[str, date] = {}
+        in_prog_scores: dict[str, tuple[int, int, int, int]] = {}
         for qd in q_dates:
             if qd > latest_fy:
                 gap = (qd - latest_fy).days
                 if 60 <= gap <= 125:
-                    in_prog["Q1"] = qd
-                    assigned_q_dates.add(qd)
+                    _assign_quarter_slot(in_prog, in_prog_scores, "Q1", qd, gap, 91)
                 elif 150 <= gap <= 215:
-                    in_prog["Q2"] = qd
-                    assigned_q_dates.add(qd)
+                    _assign_quarter_slot(in_prog, in_prog_scores, "Q2", qd, gap, 182)
                 elif 240 <= gap <= 305:
-                    in_prog["Q3"] = qd
-                    assigned_q_dates.add(qd)
+                    _assign_quarter_slot(in_prog, in_prog_scores, "Q3", qd, gap, 273)
         if in_prog:
             fy_groups.append({"fy_end": None, "quarters": in_prog})
 

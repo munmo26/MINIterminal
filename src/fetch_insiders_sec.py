@@ -560,6 +560,14 @@ def upsert_transactions_with_retry(engine, rows: list[dict]) -> int:
     raise RuntimeError(f"Neon upsert failed after retries: {last_exc}") from last_exc
 
 
+def _get_thread_session(local_store: threading.local) -> requests.Session:
+    sess = getattr(local_store, "session", None)
+    if sess is None:
+        sess = requests.Session()
+        local_store.session = sess
+    return sess
+
+
 def run(
     symbols: list[str] | None,
     start_date: date,
@@ -573,19 +581,23 @@ def run(
     engine = get_engine()
     headers = get_sec_headers()
     limiter = RateLimiter(max_per_sec=rate_limit)
+    sync_overlap_days = 3
 
     with engine.connect() as conn:
         if symbols:
             comp_rows = conn.execute(
                 text(
-                    "SELECT symbol, cik FROM companies "
+                    "SELECT symbol, cik, insiders_synced_date FROM companies "
                     "WHERE symbol = ANY(:s) AND cik IS NOT NULL ORDER BY symbol;"
                 ),
                 {"s": symbols},
             ).fetchall()
         else:
             comp_rows = conn.execute(
-                text("SELECT symbol, cik FROM companies WHERE cik IS NOT NULL ORDER BY symbol;")
+                text(
+                    "SELECT symbol, cik, insiders_synced_date FROM companies "
+                    "WHERE cik IS NOT NULL ORDER BY symbol;"
+                )
             ).fetchall()
 
         existing_max_rows = conn.execute(
@@ -611,68 +623,135 @@ def run(
             flush=True,
         )
 
-    main_session = requests.Session()
     local_sessions = threading.local()
-    total_xml_fetched = 0
-    total_tx_parsed = 0
-    total_changed = 0
     errors: list[str] = []
+    stub_results: dict[str, tuple[date, list[dict], int]] = {}
+    failed_stub_syms: set[str] = set()
+
+    def _list_one(sym: str, cik: str, synced_dt: date | None):
+        eff_cutoff = start_date
+        if not force:
+            if synced_dt is not None:
+                eff_cutoff = max(start_date, synced_dt - timedelta(days=sync_overlap_days))
+            elif sym in existing_max:
+                eff_cutoff = max(start_date, existing_max[sym] - timedelta(days=LOOKBACK_DAYS))
+
+        sess = _get_thread_session(local_sessions)
+        stubs, n_arch = list_symbol_form4_stubs(
+            session=sess,
+            headers=headers,
+            limiter=limiter,
+            symbol=sym,
+            cik_raw=cik,
+            cutoff_date=eff_cutoff,
+            max_archives=max_archives,
+        )
+        return sym, eff_cutoff, stubs, n_arch
 
     with ThreadPoolExecutor(max_workers=max(1, workers)) as pool:
-        for idx, (sym, cik) in enumerate(comp_rows, start=1):
-            eff_cutoff = start_date
-            if not force and sym in existing_max:
-                lookback = existing_max[sym] - timedelta(days=LOOKBACK_DAYS)
-                eff_cutoff = max(start_date, lookback)
-
+        # Phase 1: Concurrent submission index listing across all symbols
+        stub_futs = {
+            pool.submit(_list_one, sym, cik, synced_dt): sym
+            for sym, cik, synced_dt in comp_rows
+        }
+        for fut in as_completed(stub_futs):
+            sym = stub_futs[fut]
             try:
-                stubs, n_arch = list_symbol_form4_stubs(
-                    session=main_session,
-                    headers=headers,
-                    limiter=limiter,
-                    symbol=sym,
-                    cik_raw=cik,
-                    cutoff_date=eff_cutoff,
-                    max_archives=max_archives,
-                )
-
-                seen_set = existing_acc.get(sym, set())
-                pending = stubs if force else [st for st in stubs if st["accession_number"] not in seen_set]
-
-                sym_rows: list[dict] = []
-                sym_xml_errs = 0
-                if pending:
-                    futs = [
-                        pool.submit(fetch_and_parse_one, sym, st, headers, limiter, local_sessions)
-                        for st in pending
-                    ]
-                    for fut in as_completed(futs):
-                        try:
-                            sym_rows.extend(fut.result())
-                        except Exception:
-                            sym_xml_errs += 1
-
-                total_xml_fetched += len(pending)
-                total_tx_parsed += len(sym_rows)
-                changed = upsert_transactions_with_retry(engine, sym_rows) if (save and sym_rows) else 0
-                total_changed += changed
-
-                if not quiet:
-                    p_cnt = sum(1 for r in sym_rows if r["transaction_code"] == "P")
-                    s_disc = sum(1 for r in sym_rows if r["transaction_code"] == "S" and not r["is_10b5_1"])
-                    s_10b5 = sum(1 for r in sym_rows if r["transaction_code"] == "S" and r["is_10b5_1"])
-                    arch_note = f" | arch={n_arch}" if n_arch > 0 else ""
-                    err_note = f" | xml_err={sym_xml_errs}" if sym_xml_errs > 0 else ""
-                    print(
-                        f"  [{idx:>3}/{len(comp_rows)}] {sym:<6} from {eff_cutoff}: "
-                        f"f4={len(stubs):>3} (new={len(pending):>3}) -> tx={len(sym_rows):>3} "
-                        f"(P={p_cnt}, S_disc={s_disc}, S_10b5={s_10b5}) saved={changed:>3}{arch_note}{err_note}",
-                        flush=True,
-                    )
+                _, eff_cutoff, stubs, n_arch = fut.result()
+                stub_results[sym] = (eff_cutoff, stubs, n_arch)
             except Exception as exc:
+                failed_stub_syms.add(sym)
                 msg = f"{sym}: {exc}"
                 errors.append(msg)
                 print(f"  ERROR {msg}", flush=True)
+
+        # Phase 2: Unified concurrent XML fetch & parse across all pending Form 4 stubs
+        pending_tasks: list[tuple[str, dict]] = []
+        pending_cnt_by_sym: dict[str, int] = {}
+        for sym, _, _ in comp_rows:
+            if sym not in stub_results:
+                continue
+            _, stubs, _ = stub_results[sym]
+            seen_set = existing_acc.get(sym, set())
+            pending = stubs if force else [st for st in stubs if st["accession_number"] not in seen_set]
+            pending_cnt_by_sym[sym] = len(pending)
+            for st in pending:
+                pending_tasks.append((sym, st))
+
+        all_rows: list[dict] = []
+        rows_by_sym: dict[str, list[dict]] = {}
+        xml_errs_by_sym: dict[str, int] = {}
+        xml_error_samples: list[str] = []
+
+        if pending_tasks:
+            xml_futs = {
+                pool.submit(fetch_and_parse_one, sym, st, headers, limiter, local_sessions): (sym, st)
+                for sym, st in pending_tasks
+            }
+            for fut in as_completed(xml_futs):
+                sym, st = xml_futs[fut]
+                try:
+                    parsed = fut.result()
+                    if parsed:
+                        all_rows.extend(parsed)
+                        rows_by_sym.setdefault(sym, []).extend(parsed)
+                except Exception as exc:
+                    xml_errs_by_sym[sym] = xml_errs_by_sym.get(sym, 0) + 1
+                    if len(xml_error_samples) < 5:
+                        xml_error_samples.append(f"{sym} {st.get('accession_number')}: {exc}")
+
+    # Phase 3: Single batched Neon upsert + advance per-symbol watermark for clean symbols
+    total_xml_fetched = len(pending_tasks)
+    total_tx_parsed = len(all_rows)
+    total_changed = 0
+
+    if save and all_rows:
+        chunk_size = 5000
+        for i in range(0, len(all_rows), chunk_size):
+            total_changed += upsert_transactions_with_retry(engine, all_rows[i : i + chunk_size])
+
+    if save:
+        synced_ok_syms = [
+            sym
+            for sym, _, _ in comp_rows
+            if sym not in failed_stub_syms and xml_errs_by_sym.get(sym, 0) == 0
+        ]
+        if synced_ok_syms:
+            sync_dt = date.today()
+            with engine.begin() as conn:
+                conn.execute(
+                    text(
+                        "UPDATE companies SET insiders_synced_date = :dt "
+                        "WHERE symbol = ANY(:syms) "
+                        "AND (insiders_synced_date IS NULL OR insiders_synced_date < :dt);"
+                    ),
+                    {"dt": sync_dt, "syms": synced_ok_syms},
+                )
+
+    total_xml_errs = sum(xml_errs_by_sym.values())
+    if xml_error_samples:
+        print(f"  WARN: {total_xml_errs} Form 4 XML error(s); samples:", flush=True)
+        for sample in xml_error_samples:
+            print(f"    {sample}", flush=True)
+
+    if not quiet:
+        for idx, (sym, _, _) in enumerate(comp_rows, start=1):
+            if sym not in stub_results:
+                continue
+            eff_cutoff, stubs, n_arch = stub_results[sym]
+            sym_rows = rows_by_sym.get(sym, [])
+            p_cnt = sum(1 for r in sym_rows if r["transaction_code"] == "P")
+            s_disc = sum(1 for r in sym_rows if r["transaction_code"] == "S" and not r["is_10b5_1"])
+            s_10b5 = sum(1 for r in sym_rows if r["transaction_code"] == "S" and r["is_10b5_1"])
+            arch_note = f" | arch={n_arch}" if n_arch > 0 else ""
+            err_cnt = xml_errs_by_sym.get(sym, 0)
+            err_note = f" | xml_err={err_cnt}" if err_cnt > 0 else ""
+            print(
+                f"  [{idx:>3}/{len(comp_rows)}] {sym:<6} from {eff_cutoff}: "
+                f"f4={len(stubs):>3} (new={pending_cnt_by_sym.get(sym, 0):>3}) -> tx={len(sym_rows):>3} "
+                f"(P={p_cnt}, S_disc={s_disc}, S_10b5={s_10b5}){arch_note}{err_note}",
+                flush=True,
+            )
 
     with engine.connect() as conn:
         summary = conn.execute(
@@ -696,7 +775,8 @@ def run(
     print(
         f"\nSEC Form 4 sync complete -> symbols_in_db={summary['sym_cnt']} | "
         f"xml_fetched={total_xml_fetched} | tx_parsed={total_tx_parsed} | changed={total_changed} | "
-        f"table_rows={summary['row_cnt']} (P={summary['buy_p']}, S_disc={summary['sell_disc']}, "
+        f"xml_err={total_xml_errs} | table_rows={summary['row_cnt']} "
+        f"(P={summary['buy_p']}, S_disc={summary['sell_disc']}, "
         f"S_10b5={summary['sell_10b5']}, other={summary['other_tx']}) | Neon DB={db_size}",
         flush=True,
     )

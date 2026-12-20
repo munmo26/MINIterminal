@@ -1,7 +1,9 @@
 import argparse
 import os
 import sys
+import threading
 import time
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import date, datetime, timedelta
 
 import requests
@@ -18,6 +20,34 @@ load_dotenv()
 DEFAULT_START = "2022-01-01"
 LOOKBACK_DAYS = 14
 TARGET_FORMS = {"10-K", "10-K/A", "10-Q", "10-Q/A", "8-K", "8-K/A", "DEF 14A"}
+
+
+
+class RateLimiter:
+    def __init__(self, max_per_sec: float = 6.5):
+        self._min_interval = 1.0 / max(0.5, max_per_sec)
+        self._lock = threading.Lock()
+        self._next_allowed = 0.0
+
+    def acquire(self):
+        with self._lock:
+            now = time.monotonic()
+            if now < self._next_allowed:
+                sleep_for = self._next_allowed - now
+                self._next_allowed += self._min_interval
+            else:
+                sleep_for = 0.0
+                self._next_allowed = now + self._min_interval
+        if sleep_for > 0:
+            time.sleep(sleep_for)
+
+
+def _get_thread_session(local_store: threading.local) -> requests.Session:
+    sess = getattr(local_store, "session", None)
+    if sess is None:
+        sess = requests.Session()
+        local_store.session = sess
+    return sess
 
 
 def get_sec_headers() -> dict[str, str]:
@@ -37,10 +67,13 @@ def fetch_json_with_retry(
     session: requests.Session,
     url: str,
     headers: dict[str, str],
+    limiter: RateLimiter | None = None,
 ) -> dict:
     last_exc: Exception | None = None
     for attempt in range(1, 5):
         try:
+            if limiter is not None:
+                limiter.acquire()
             resp = session.get(url, headers=headers, timeout=30)
             if resp.status_code in (429, 500, 502, 503, 504):
                 time.sleep(1.5 * attempt)
@@ -180,10 +213,12 @@ def fetch_single_cik_filings(
     cik10: str,
     cutoff_date: date,
     max_archives: int,
+    limiter: RateLimiter | None = None,
 ) -> tuple[list[dict], int]:
     url = f"https://data.sec.gov/submissions/CIK{cik10}.json"
-    data = fetch_json_with_retry(session, url, headers)
-    time.sleep(0.15)
+    data = fetch_json_with_retry(session, url, headers, limiter=limiter)
+    if limiter is None:
+        time.sleep(0.15)
 
     filings_node = data.get("filings") or {}
     recent = filings_node.get("recent") or {}
@@ -206,9 +241,10 @@ def fetch_single_cik_filings(
                 break
 
             arch_url = f"https://data.sec.gov/submissions/{fname}"
-            arch_data = fetch_json_with_retry(session, arch_url, headers)
+            arch_data = fetch_json_with_retry(session, arch_url, headers, limiter=limiter)
             archives_fetched += 1
-            time.sleep(0.15)
+            if limiter is None:
+                time.sleep(0.15)
 
             arch_rows, _ = extract_rows_from_block(symbol, cik10, arch_data, cutoff_date)
             for r in arch_rows:
@@ -228,6 +264,7 @@ def fetch_symbol_filings(
     cik_raw: str,
     cutoff_date: date,
     max_archives: int,
+    limiter: RateLimiter | None = None,
 ) -> tuple[list[dict], int, int]:
     cik_digits = "".join(ch for ch in str(cik_raw) if ch.isdigit())
     if not cik_digits:
@@ -253,6 +290,7 @@ def fetch_symbol_filings(
             cik10=cik10,
             cutoff_date=cutoff_date,
             max_archives=max_archives,
+            limiter=limiter,
         )
         total_archives += n_arch
         for r in cik_rows:
@@ -345,10 +383,13 @@ def run(
     force: bool,
     quiet: bool,
     max_archives: int,
+    workers: int = 4,
+    rate_limit: float = 6.5,
 ):
     engine = get_engine()
     headers = get_sec_headers()
     base_cutoff = date.fromisoformat(start_date)
+    limiter = RateLimiter(max_per_sec=rate_limit)
 
     with engine.connect() as conn:
         if symbols:
@@ -372,47 +413,65 @@ def run(
     if not quiet:
         print(
             f"Syncing SEC filings (10-K/10-Q/8-K/DEF 14A) for {len(comp_rows)} symbol(s) "
-            f"(start={start_date}, force={force})...",
+            f"(start={start_date}, force={force}, workers={workers}, rate={rate_limit}/s)...",
             flush=True,
         )
 
-    session = requests.Session()
-    total_fetched = 0
-    total_changed = 0
-    total_archives = 0
+    local_sessions = threading.local()
+    results_by_sym: dict[str, tuple[date, list[dict], int, int]] = {}
     errors: list[str] = []
 
-    for sym, cik in comp_rows:
+    def _fetch_one(sym: str, cik: str):
         eff_cutoff = base_cutoff
         if not force and sym in existing_max:
             lookback = existing_max[sym] - timedelta(days=LOOKBACK_DAYS)
             eff_cutoff = max(base_cutoff, lookback)
+        sess = _get_thread_session(local_sessions)
+        rows, n_arch, n_leg = fetch_symbol_filings(
+            session=sess,
+            headers=headers,
+            symbol=sym,
+            cik_raw=cik,
+            cutoff_date=eff_cutoff,
+            max_archives=max_archives,
+            limiter=limiter,
+        )
+        return sym, eff_cutoff, rows, n_arch, n_leg
 
-        try:
-            rows, n_arch, n_leg = fetch_symbol_filings(
-                session=session,
-                headers=headers,
-                symbol=sym,
-                cik_raw=cik,
-                cutoff_date=eff_cutoff,
-                max_archives=max_archives,
+    with ThreadPoolExecutor(max_workers=max(1, workers)) as pool:
+        futs = {pool.submit(_fetch_one, sym, cik): sym for sym, cik in comp_rows}
+        for fut in as_completed(futs):
+            sym = futs[fut]
+            try:
+                _, eff_cutoff, rows, n_arch, n_leg = fut.result()
+                results_by_sym[sym] = (eff_cutoff, rows, n_arch, n_leg)
+            except Exception as exc:
+                msg = f"{sym}: {exc}"
+                errors.append(msg)
+                print(f"  ERROR {msg}", flush=True)
+
+    all_rows: list[dict] = []
+    total_archives = 0
+    for sym, _ in comp_rows:
+        if sym not in results_by_sym:
+            continue
+        eff_cutoff, rows, n_arch, n_leg = results_by_sym[sym]
+        all_rows.extend(rows)
+        total_archives += n_arch
+        if not quiet:
+            arch_note = f" | archives={n_arch}" if n_arch > 0 else ""
+            leg_note = f" | legacy_ciks={n_leg}" if n_leg > 0 else ""
+            print(
+                f"  {sym:<6} from {eff_cutoff}: {len(rows):>3} filings{arch_note}{leg_note}",
+                flush=True,
             )
-            total_fetched += len(rows)
-            total_archives += n_arch
-            changed = upsert_filings_with_retry(engine, rows) if save else 0
-            total_changed += changed
 
-            if not quiet:
-                arch_note = f" | archives={n_arch}" if n_arch > 0 else ""
-                leg_note = f" | legacy_ciks={n_leg}" if n_leg > 0 else ""
-                print(
-                    f"  {sym:<6} from {eff_cutoff}: {len(rows):>3} filings | saved={changed:>3}{arch_note}{leg_note}",
-                    flush=True,
-                )
-        except Exception as exc:
-            msg = f"{sym}: {exc}"
-            errors.append(msg)
-            print(f"  ERROR {msg}", flush=True)
+    total_fetched = len(all_rows)
+    total_changed = 0
+    if save and all_rows:
+        chunk_size = 5000
+        for i in range(0, len(all_rows), chunk_size):
+            total_changed += upsert_filings_with_retry(engine, all_rows[i : i + chunk_size])
 
     with engine.connect() as conn:
         summary = conn.execute(
