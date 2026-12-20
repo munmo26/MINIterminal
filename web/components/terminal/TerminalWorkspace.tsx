@@ -183,7 +183,7 @@ function TerminalWorkspaceClient({ initialData }: Props) {
   const needsBenchmark = useMemo(
     () =>
       panes.some(
-        (p) => visiblePaneIds.has(p.id) && (p.module === "RISK" || p.module === "PORT")
+        (p) => visiblePaneIds.has(p.id) && (p.module === "RISK" || p.module === "PORT" || p.module === "CF" || p.module === "GPTR")
       ),
     [panes, visiblePaneIds]
   );
@@ -367,11 +367,11 @@ function TerminalWorkspaceClient({ initialData }: Props) {
     }
 
     if (pane.module === "CF") {
-      return <CfPane bundle={bundle} />;
+      return <CfPane bundle={bundle} benchmark={benchmark} />;
     }
 
     if (pane.module === "GPTR") {
-      return <GptrPane bundle={bundle} />;
+      return <GptrPane bundle={bundle} benchmark={benchmark} />;
     }
 
     if (pane.module === "PORT") {

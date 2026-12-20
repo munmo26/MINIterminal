@@ -3,7 +3,8 @@
 import { useMemo, useState } from "react";
 import { ExternalLink, Search } from "lucide-react";
 import { fmtPrice } from "@/lib/format";
-import type { InsiderTransactionRow, SymbolBundle } from "@/lib/types";
+import EventStudyView from "@/components/terminal/EventStudyView";
+import type { BenchmarkPayload, InsiderTransactionRow, SymbolBundle } from "@/lib/types";
 
 type TradeFilter = "OPEN_MKT" | "BUY_P" | "SELL_DISC" | "SELL_10B5" | "ALL";
 type WindowFilter = "90D" | "180D" | "1Y" | "ALL";
@@ -125,9 +126,11 @@ interface InsiderAgg {
 
 interface Props {
   bundle: SymbolBundle;
+  benchmark?: BenchmarkPayload | null;
 }
 
-export default function GptrPane({ bundle }: Props) {
+export default function GptrPane({ bundle, benchmark = null }: Props) {
+  const [viewMode, setViewMode] = useState<"TRANSACTIONS" | "EVENT_STUDY">("TRANSACTIONS");
   const [tradeFilter, setTradeFilter] = useState<TradeFilter>("OPEN_MKT");
   const [windowFilter, setWindowFilter] = useState<WindowFilter>("1Y");
   const [searchText, setSearchText] = useState("");
@@ -313,7 +316,42 @@ export default function GptrPane({ bundle }: Props) {
 
   return (
     <div className="flex h-full flex-col overflow-hidden bg-[#0B0E13]">
-      <div className="flex flex-wrap items-center justify-between gap-1.5 border-b border-[#232A34] bg-[#0B0E13] px-2.5 py-1.5 font-mono text-[10px]">
+      <div className="flex items-center justify-between border-b border-[#1D2430] bg-[#0D1118] px-2.5 py-1 font-mono text-[10px]">
+        <div className="flex items-center gap-1">
+          <button
+            type="button"
+            onClick={() => setViewMode("TRANSACTIONS")}
+            className={`rounded px-2 py-0.5 font-semibold ${
+              viewMode === "TRANSACTIONS"
+                ? "bg-amber-500 text-slate-950"
+                : "text-slate-400 hover:bg-[#161D29] hover:text-slate-100"
+            }`}
+          >
+            FORM 4 TRANSACTIONS ({bundle.insiders.length})
+          </button>
+          <button
+            type="button"
+            onClick={() => setViewMode("EVENT_STUDY")}
+            className={`rounded px-2 py-0.5 font-semibold ${
+              viewMode === "EVENT_STUDY"
+                ? "bg-sky-500 text-slate-950"
+                : "text-slate-400 hover:bg-[#161D29] hover:text-slate-100"
+            }`}
+          >
+            EVENT STUDY (vs SPY)
+          </button>
+        </div>
+        <span className="text-[9px] text-slate-500">
+          {viewMode === "EVENT_STUDY"
+            ? "PIT Insider Abnormal Drift (filing_date)"
+            : "Rule 10b5-1 & Cluster Buy Analysis"}
+        </span>
+      </div>
+      {viewMode === "EVENT_STUDY" ? (
+        <EventStudyView mode="GPTR" bundle={bundle} benchmark={benchmark} />
+      ) : (
+        <>
+<div className="flex flex-wrap items-center justify-between gap-1.5 border-b border-[#232A34] bg-[#0B0E13] px-2.5 py-1.5 font-mono text-[10px]">
         <div className="flex flex-wrap items-center gap-1">
           {filterTabs.map((t) => (
             <button
@@ -676,6 +714,8 @@ export default function GptrPane({ bundle }: Props) {
           </table>
         )}
       </div>
+        </>
+      )}
     </div>
   );
 }

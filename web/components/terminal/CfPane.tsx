@@ -2,7 +2,8 @@
 
 import { useMemo, useState } from "react";
 import { ExternalLink, Search } from "lucide-react";
-import type { FilingRow, SymbolBundle } from "@/lib/types";
+import EventStudyView from "@/components/terminal/EventStudyView";
+import type { BenchmarkPayload, FilingRow, SymbolBundle } from "@/lib/types";
 
 type FormFilter = "ALL" | "8-K" | "10-K" | "10-Q" | "DEF 14A";
 type EventCategory =
@@ -279,9 +280,11 @@ function hasHighAlertItem(f: FilingRow): boolean {
 
 interface Props {
   bundle: SymbolBundle;
+  benchmark?: BenchmarkPayload | null;
 }
 
-export default function CfPane({ bundle }: Props) {
+export default function CfPane({ bundle, benchmark = null }: Props) {
+  const [viewMode, setViewMode] = useState<"FILINGS" | "EVENT_STUDY">("FILINGS");
   const [formFilter, setFormFilter] = useState<FormFilter>("ALL");
   const [eventCat, setEventCat] = useState<EventCategory>("ALL");
   const [searchText, setSearchText] = useState("");
@@ -384,7 +387,42 @@ export default function CfPane({ bundle }: Props) {
 
   return (
     <div className="flex h-full flex-col overflow-hidden bg-[#0B0E13]">
-      {/* Primary Toolbar */}
+      <div className="flex items-center justify-between border-b border-[#1D2430] bg-[#0D1118] px-2.5 py-1 font-mono text-[10px]">
+        <div className="flex items-center gap-1">
+          <button
+            type="button"
+            onClick={() => setViewMode("FILINGS")}
+            className={`rounded px-2 py-0.5 font-semibold ${
+              viewMode === "FILINGS"
+                ? "bg-amber-500 text-slate-950"
+                : "text-slate-400 hover:bg-[#161D29] hover:text-slate-100"
+            }`}
+          >
+            FILINGS &amp; 8-K TIMELINE ({stats.total})
+          </button>
+          <button
+            type="button"
+            onClick={() => setViewMode("EVENT_STUDY")}
+            className={`rounded px-2 py-0.5 font-semibold ${
+              viewMode === "EVENT_STUDY"
+                ? "bg-sky-500 text-slate-950"
+                : "text-slate-400 hover:bg-[#161D29] hover:text-slate-100"
+            }`}
+          >
+            EVENT STUDY (vs SPY)
+          </button>
+        </div>
+        <span className="text-[9px] text-slate-500">
+          {viewMode === "EVENT_STUDY"
+            ? "PIT Abnormal Returns & PEAD"
+            : `8-K 2.02: ${stats.earnings8k} | 5.02: ${stats.exec502}`}
+        </span>
+      </div>
+      {viewMode === "EVENT_STUDY" ? (
+        <EventStudyView mode="CF" bundle={bundle} benchmark={benchmark} />
+      ) : (
+        <>
+{/* Primary Toolbar */}
       <div className="flex flex-wrap items-center justify-between gap-1.5 border-b border-[#232A34] bg-[#0B0E13] px-2.5 py-1.5 font-mono text-[10px]">
         <div className="flex flex-wrap items-center gap-1">
           {formTabs.map((t) => (
@@ -667,6 +705,8 @@ export default function CfPane({ bundle }: Props) {
           </table>
         )}
       </div>
+        </>
+      )}
     </div>
   );
 }
