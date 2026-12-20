@@ -17,6 +17,7 @@ const MODULES: { id: ModuleId; title: string }[] = [
   { id: "PORT", title: "Portfolio Analytics, GICS Allocation, Risk & Backtest" },
   { id: "CRV", title: "US Treasury Yield Curve, Spreads, Real Yield & HY OAS (FRED)" },
   { id: "CF", title: "SEC EDGAR Filings (10-K/10-Q/DEF 14A) & Translated Form 8-K Events" },
+  { id: "GPTR", title: "SEC Form 4 Insider Trading (Code P Buys, Discretionary vs 10b5-1 Sales)" },
 ];
 
 interface Props {

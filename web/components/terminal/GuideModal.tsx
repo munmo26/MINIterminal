@@ -255,6 +255,26 @@ export default function GuideModal({ open, onClose }: Props) {
                 seeds live <code>DGS3MO</code> into <code>RISK</code>/<code>PORT</code> and{" "}
                 <code>DGS10</code> into <code>VAL</code>.
               </div>
+              <div>
+                <span className="rounded bg-amber-500 px-1.5 py-0.5 font-mono text-[10px] font-bold text-slate-950">
+                  CF
+                </span>{" "}
+                <strong>SEC EDGAR Filings {"&"} 8-K Events:</strong> Full filing timeline (
+                <code>10-K</code>, <code>10-Q</code>, <code>8-K</code>, <code>DEF 14A</code>) with
+                translated Form 8-K Item codes (earnings <code>2.02</code>, executive/board changes{" "}
+                <code>5.02</code>, M{"&"}A, debt, and high-alert accounting/cyber flags) plus direct{" "}
+                <code>DOC</code> and <code>INDEX</code> links to official SEC EDGAR filings.
+              </div>
+              <div>
+                <span className="rounded bg-amber-500 px-1.5 py-0.5 font-mono text-[10px] font-bold text-slate-950">
+                  GPTR
+                </span>{" "}
+                <strong>Insider Trading (SEC Form 4):</strong> Parses official Form 4 XML filings to
+                separate open-market cash buys (<code>Code P</code>) from discretionary sales vs.
+                planned <code>Rule 10b5-1</code> sales (via XML <code>aff10b5One</code> flag and
+                footnote analysis), with 30-day <code>Cluster Buy</code> detection, top active
+                insiders summary, and direct Form 4 links.
+              </div>
             </div>
           </section>
 

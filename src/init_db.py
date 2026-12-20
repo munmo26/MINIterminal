@@ -373,6 +373,52 @@ def init_db():
             END IF;
         END $$;
         """,
+        """
+        CREATE TABLE IF NOT EXISTS insider_transactions (
+            symbol TEXT NOT NULL REFERENCES companies(symbol) ON DELETE CASCADE,
+            accession_number TEXT NOT NULL,
+            transaction_index INTEGER NOT NULL,
+            cik TEXT NOT NULL,
+            form TEXT NOT NULL,
+            filing_date DATE NOT NULL,
+            transaction_date DATE,
+            insider_name TEXT NOT NULL,
+            insider_cik TEXT,
+            insider_title TEXT,
+            is_director BOOLEAN NOT NULL DEFAULT FALSE,
+            is_officer BOOLEAN NOT NULL DEFAULT FALSE,
+            is_ten_percent_owner BOOLEAN NOT NULL DEFAULT FALSE,
+            security_title TEXT,
+            transaction_code TEXT NOT NULL,
+            acquired_disposed TEXT,
+            shares DOUBLE PRECISION,
+            price_per_share DOUBLE PRECISION,
+            transaction_value DOUBLE PRECISION,
+            shares_after DOUBLE PRECISION,
+            ownership_type TEXT,
+            is_10b5_1 BOOLEAN NOT NULL DEFAULT FALSE,
+            is_10b5_1_source TEXT,
+            primary_document TEXT,
+            updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+            PRIMARY KEY (symbol, accession_number, transaction_index)
+        );
+        """,
+        """
+        CREATE INDEX IF NOT EXISTS idx_insider_tx_sym_date
+            ON insider_transactions (symbol, filing_date DESC, transaction_date DESC);
+        """,
+        """
+        CREATE INDEX IF NOT EXISTS idx_insider_tx_sym_code_date
+            ON insider_transactions (symbol, transaction_code, filing_date DESC);
+        """,
+        """
+        DO $$
+        BEGIN
+            IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'web_readonly') THEN
+                GRANT SELECT ON insider_transactions TO web_readonly;
+            END IF;
+        END $$;
+        """,
     ]
 
     with engine.begin() as conn:
@@ -404,7 +450,7 @@ def init_db():
                 SELECT tablename, indexname
                 FROM pg_indexes
                 WHERE schemaname = 'public'
-                  AND tablename IN ('companies', 'prices', 'fundamentals', 'fundamental_ratios', 'fundamental_metrics', 'company_segments', 'macro_rates', 'company_filings')
+                  AND tablename IN ('companies', 'prices', 'fundamentals', 'fundamental_ratios', 'fundamental_metrics', 'company_segments', 'macro_rates', 'company_filings', 'insider_transactions')
                 ORDER BY tablename, indexname;
                 """
             )

@@ -5,6 +5,7 @@ import type {
   DailySeriesPoint,
   FilingRow,
   FundamentalStatementRow,
+  InsiderTransactionRow,
   MacroHistoryPayload,
   MacroLatestEntry,
   MacroRatePoint,
@@ -253,7 +254,7 @@ export async function getSymbolBundle(rawSymbol: string): Promise<SymbolBundle |
   const c = compRows[0];
   const sector = String(c.sector ?? "Unknown");
 
-  const [dailyRaw, fundRaw, metricRaw, segmentRaw, filingRaw] = await Promise.all([
+  const [dailyRaw, fundRaw, metricRaw, segmentRaw, filingRaw, insiderRaw] = await Promise.all([
     sql`
       SELECT
         TO_CHAR(p.date, 'YYYY-MM-DD') AS date,
@@ -339,6 +340,35 @@ export async function getSymbolBundle(rawSymbol: string): Promise<SymbolBundle |
       FROM company_filings
       WHERE symbol = ${sym}
       ORDER BY filing_date DESC, accession_number DESC;
+    `,
+    sql`
+      SELECT
+        accession_number,
+        transaction_index,
+        cik,
+        form,
+        TO_CHAR(filing_date, 'YYYY-MM-DD') AS filing_date,
+        TO_CHAR(transaction_date, 'YYYY-MM-DD') AS transaction_date,
+        insider_name,
+        insider_cik,
+        insider_title,
+        is_director,
+        is_officer,
+        is_ten_percent_owner,
+        security_title,
+        transaction_code,
+        acquired_disposed,
+        shares,
+        price_per_share,
+        transaction_value,
+        shares_after,
+        ownership_type,
+        is_10b5_1,
+        is_10b5_1_source,
+        primary_document
+      FROM insider_transactions
+      WHERE symbol = ${sym}
+      ORDER BY filing_date DESC, transaction_date DESC NULLS LAST, transaction_index ASC;
     `
   ]);
 
@@ -483,6 +513,32 @@ export async function getSymbolBundle(rawSymbol: string): Promise<SymbolBundle |
     isXbrl: Boolean(r.is_xbrl),
   }));
 
+  const insiders: InsiderTransactionRow[] = insiderRaw.map((r) => ({
+    accessionNumber: String(r.accession_number),
+    transactionIndex: Number(r.transaction_index),
+    cik: String(r.cik),
+    form: String(r.form),
+    filingDate: String(r.filing_date),
+    transactionDate: r.transaction_date ? String(r.transaction_date) : null,
+    insiderName: String(r.insider_name),
+    insiderCik: r.insider_cik ? String(r.insider_cik) : null,
+    insiderTitle: r.insider_title ? String(r.insider_title) : null,
+    isDirector: Boolean(r.is_director),
+    isOfficer: Boolean(r.is_officer),
+    isTenPercentOwner: Boolean(r.is_ten_percent_owner),
+    securityTitle: r.security_title ? String(r.security_title) : null,
+    transactionCode: String(r.transaction_code),
+    acquiredDisposed: r.acquired_disposed ? String(r.acquired_disposed) : null,
+    shares: toNum(r.shares),
+    pricePerShare: toNum(r.price_per_share),
+    transactionValue: toNum(r.transaction_value),
+    sharesAfter: toNum(r.shares_after),
+    ownershipType: r.ownership_type ? String(r.ownership_type) : null,
+    is10b51: Boolean(r.is_10b5_1),
+    is10b51Source: r.is_10b5_1_source ? String(r.is_10b5_1_source) : null,
+    primaryDocument: r.primary_document ? String(r.primary_document) : null,
+  }));
+
   return {
     company: {
       symbol: String(c.symbol),
@@ -496,6 +552,7 @@ export async function getSymbolBundle(rawSymbol: string): Promise<SymbolBundle |
     metrics,
     segments,
     filings,
+    insiders,
     fetchedAt: new Date().toISOString(),
   };
 }

@@ -1,4 +1,4 @@
-export type ModuleId = "SCR" | "PX" | "MET" | "FIN" | "PEER" | "SEG" | "COMP" | "RISK" | "VAL" | "PORT" | "CRV" | "CF";
+export type ModuleId = "SCR" | "PX" | "MET" | "FIN" | "PEER" | "SEG" | "COMP" | "RISK" | "VAL" | "PORT" | "CRV" | "CF" | "GPTR";
 export type LayoutMode = "1" | "2H" | "2V" | "4Q";
 
 export interface PaneState {
@@ -246,6 +246,32 @@ export interface FilingRow {
   isXbrl: boolean;
 }
 
+export interface InsiderTransactionRow {
+  accessionNumber: string;
+  transactionIndex: number;
+  cik: string;
+  form: string;
+  filingDate: string;
+  transactionDate: string | null;
+  insiderName: string;
+  insiderCik: string | null;
+  insiderTitle: string | null;
+  isDirector: boolean;
+  isOfficer: boolean;
+  isTenPercentOwner: boolean;
+  securityTitle: string | null;
+  transactionCode: string;
+  acquiredDisposed: string | null;
+  shares: number | null;
+  pricePerShare: number | null;
+  transactionValue: number | null;
+  sharesAfter: number | null;
+  ownershipType: string | null;
+  is10b51: boolean;
+  is10b51Source: string | null;
+  primaryDocument: string | null;
+}
+
 export interface SymbolBundle {
   company: {
     symbol: string;
@@ -259,5 +285,6 @@ export interface SymbolBundle {
   metrics: MetricHistoryRow[];
   segments: SegmentRow[];
   filings: FilingRow[];
+  insiders: InsiderTransactionRow[];
   fetchedAt: string;
 }

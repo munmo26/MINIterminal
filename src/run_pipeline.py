@@ -83,6 +83,11 @@ def main():
             fil_cmd.append("--force")
         steps.append(("Fetch SEC Filings & 8-K Events (S&P 100)", fil_cmd))
 
+        ins_cmd = [py, "-m", "src.fetch_insiders_sec", "--sp100", "--save", "--quiet"]
+        if args.mode == "full":
+            ins_cmd.append("--force")
+        steps.append(("Fetch SEC Form 4 Insider Trades (S&P 100)", ins_cmd))
+
     if not args.skip_audit:
         steps.append(("Audit Data Quality", [py, "-m", "src.audit_data"]))
 
