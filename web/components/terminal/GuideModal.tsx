@@ -52,10 +52,12 @@ export default function GuideModal({ open, onClose }: Props) {
               1. OVERVIEW {"&"} POINT-IN-TIME DATA ARCHITECTURE
             </h3>
             <p>
-              SP100 Terminal is a tiled quantitative workspace for fundamental analysis across the{" "}
-              <strong>S{"&"}P 100</strong> universe. Financial statements are sourced directly from
-              audited <strong>SEC EDGAR XBRL</strong> filings (10-K and 10-Q) and paired with daily
-              market prices from <strong>Yahoo Finance</strong>. Every ratio is computed strictly{" "}
+              SP100 Terminal is a tiled quantitative workspace for fundamental, risk, and event
+              analysis across the <strong>S{"&"}P 100</strong> universe. Financial statements,
+              segment breakdowns, 8-K events, and Form 4 insider XMLs are sourced directly from{" "}
+              <strong>SEC EDGAR</strong> and paired with daily stock and <code>SPY</code> benchmark
+              prices from <strong>Yahoo Finance</strong> plus live US Treasury / macro rates from{" "}
+              <strong>FRED</strong>. Every ratio is computed strictly{" "}
               <strong>Point-in-Time (PIT)</strong> using actual SEC filing dates to eliminate
               look-ahead bias.
             </p>
@@ -146,9 +148,11 @@ export default function GuideModal({ open, onClose }: Props) {
                   SCR
                 </span>{" "}
                 <strong>Universe Screener:</strong> Cross-sectional S{"&"}P 100 grid split across
-                five views (Valuation, Profitability, Liquidity, Efficiency, Leverage {"&"} Div)
-                with GICS sector filtering, Max P/E and Min ROIC cutoffs, and single-click column
-                sorting. Selecting any row updates all linked panes.
+                seven views (Valuation, Profitability, Liquidity, Efficiency, Leverage {"&"} Div,
+                Quality, and <code>INSIDERS 90D</code>) with GICS sector filtering, Max P/E and Min
+                ROIC cutoffs, a trailing 90-day <code>INS 90D</code> insider flow column, one-click{" "}
+                <code>BUY P</code> open-market insider filter, and column sorting. Selecting any row
+                updates all linked panes.
               </div>
               <div>
                 <span className="rounded bg-amber-500 px-1.5 py-0.5 font-mono text-[10px] font-bold text-slate-950">
@@ -161,7 +165,10 @@ export default function GuideModal({ open, onClose }: Props) {
                 <code>EV/EBITDA</code>, <code>EV/EBIT</code>, <code>EV/REV</code>, <code>P/B</code>,{" "}
                 <code>P/FCF</code>, <code>ROE</code>) adds a synchronized lower pane with historical{" "}
                 <strong>P25</strong>, <strong>MED</strong>, and <strong>P75</strong> percentile
-                bands and current percentile rank (<code>PCTL</code>).
+                bands and current percentile rank (<code>PCTL</code>). Toggle <code>EVT</code> to
+                overlay <code>10-K</code>, <code>10-Q</code>, earnings <code>8-K 2.02</code>, and
+                Form 4 open-market <code>BUY P</code> insider markers on the price series; hover or
+                click any marked bar to pin details and open the official SEC filing.
               </div>
               <div>
                 <span className="rounded bg-amber-500 px-1.5 py-0.5 font-mono text-[10px] font-bold text-slate-950">
@@ -214,12 +221,15 @@ export default function GuideModal({ open, onClose }: Props) {
                 <span className="rounded bg-amber-500 px-1.5 py-0.5 font-mono text-[10px] font-bold text-slate-950">
                   RISK
                 </span>{" "}
-                <strong>Quantitative Risk, Tail VaR/ES {"&"} Correlation:</strong> Realized
-                annualized volatility, Sharpe/Sortino (explicit user <code>Rf%</code>), underwater{" "}
-                <code>DRAWDOWN</code> curve with recovery duration, empirical historical{" "}
-                <code>1D VaR / ES (95% & 99%)</code>, sample skewness/excess kurtosis,{" "}
-                <code>ROLL VOL</code>, pairwise <code>ROLL BETA</code>, and a live Pearson
-                correlation matrix across S{"&"}P 100 tickers.
+                <strong>Quantitative Risk, Tail VaR/ES {"&"} Benchmark Analytics:</strong> Realized
+                annualized volatility, Sharpe/Sortino (seeded with live <code>DGS3MO</code>{" "}
+                <code>Rf%</code>), underwater <code>DRAWDOWN</code> curve with recovery duration,
+                empirical historical <code>1D VaR / ES (95% {"&"} 99%)</code>, sample skewness and
+                excess kurtosis, <code>ROLL VOL</code>, and a live Pearson correlation matrix.
+                Benchmarked by default against <code>SPY (S{"&"}P 500)</code> (or any peer) with
+                OLS <code>Beta</code>, <code>ROLL BETA</code>, annualized <code>Jensen{"'"}s Alpha</code>,{" "}
+                <code>Information Ratio</code>, <code>Tracking Error</code>,{" "}
+                <code>Treynor Ratio</code>, and <code>Up/Down Capture</code>.
               </div>
               <div>
                 <span className="rounded bg-amber-500 px-1.5 py-0.5 font-mono text-[10px] font-bold text-slate-950">
@@ -240,9 +250,12 @@ export default function GuideModal({ open, onClose }: Props) {
                 portfolios/watchlists (saved locally) with weighted harmonic <code>P/E</code>{" "}
                 {"&"} <code>P/B</code>, weighted <code>ROIC / FCF Yield / F-Score / Z-Score</code>,
                 GICS sector allocation, variance-based risk attribution, diversification ratio, and
-                historical backtesting (<code>B&amp;H</code>, <code>MONTHLY</code>,{" "}
-                <code>DAILY</code> rebalance) against equal-weight <code>1/N</code> or any S{"&"}P
-                100 reference ticker.
+                historical backtesting (<code>B{"&"}H</code>, <code>MONTHLY</code>,{" "}
+                <code>DAILY</code> rebalance) benchmarked by default against{" "}
+                <code>SPY (S{"&"}P 500)</code> (or <code>1/N</code> equal-weight / any S{"&"}P 100
+                ticker) with realized Portfolio <code>Beta</code>, <code>Jensen{"'"}s Alpha</code>,{" "}
+                <code>Information Ratio</code>, <code>Tracking Error</code>, and{" "}
+                <code>Up/Down Capture</code>.
               </div>
               <div>
                 <span className="rounded bg-amber-500 px-1.5 py-0.5 font-mono text-[10px] font-bold text-slate-950">

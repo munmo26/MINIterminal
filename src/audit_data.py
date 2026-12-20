@@ -28,20 +28,47 @@ def run_audit():
             text("SELECT pg_size_pretty(pg_database_size(current_database()));")
         ).scalar()
 
-        table_stats = conn.execute(
-            text(
-                """
-                SELECT
-                    t.tbl,
-                    pg_size_pretty(pg_total_relation_size(t.tbl::regclass)) AS total_size
-                FROM (VALUES ('companies'), ('prices'), ('fundamentals'), ('fundamental_ratios')) AS t(tbl);
-                """
-            )
-        ).fetchall()
+        audit_table_specs = [
+            ("companies", "symbol", None),
+            ("prices", "symbol", "date"),
+            ("benchmark_prices", "symbol", "date"),
+            ("fundamentals", "symbol", "report_date"),
+            ("fundamental_metrics", "symbol", "report_date"),
+            ("fundamental_ratios", "symbol", "calc_date"),
+            ("company_segments", "symbol", "report_date"),
+            ("macro_rates", "series_id", "obs_date"),
+            ("company_filings", "symbol", "filing_date"),
+            ("insider_transactions", "symbol", "filing_date"),
+        ]
 
-        row_counts = {}
-        for tbl in ("companies", "prices", "fundamentals", "fundamental_ratios"):
-            row_counts[tbl] = conn.execute(text(f"SELECT COUNT(*) FROM {tbl};")).scalar()
+        table_summaries = []
+        for tbl, key_col, dt_col in audit_table_specs:
+            exists = conn.execute(
+                text("SELECT to_regclass(:t) IS NOT NULL;"),
+                {"t": f"public.{tbl}"},
+            ).scalar()
+            if not exists:
+                table_summaries.append((tbl, 0, 0, None, None, "MISSING"))
+                continue
+
+            total_size = conn.execute(
+                text("SELECT pg_size_pretty(pg_total_relation_size(CAST(:t AS regclass)));"),
+                {"t": f"public.{tbl}"},
+            ).scalar()
+
+            if dt_col:
+                cnt, keys, dmin, dmax = conn.execute(
+                    text(
+                        f"SELECT COUNT(*), COUNT(DISTINCT {key_col}), MIN({dt_col}), MAX({dt_col}) FROM {tbl};"
+                    )
+                ).fetchone()
+            else:
+                cnt, keys = conn.execute(
+                    text(f"SELECT COUNT(*), COUNT(DISTINCT {key_col}) FROM {tbl};")
+                ).fetchone()
+                dmin, dmax = None, None
+
+            table_summaries.append((tbl, int(cnt or 0), int(keys or 0), dmin, dmax, total_size))
 
         rows = conn.execute(
             text(
@@ -112,10 +139,11 @@ def run_audit():
             )
         ).fetchall()
 
-    print("=== 1. NEON DATABASE STORAGE & ROW COUNTS ===")
+    print("=== 1. NEON DATABASE STORAGE & ROW COUNTS (ALL 10 TABLES) ===")
     print(f"Total Database Size: {db_size}")
-    for ts in table_stats:
-        print(f"  {ts.tbl:<20} {row_counts[ts.tbl]:>10,} rows | {ts.total_size}")
+    for tbl, cnt, keys, dmin, dmax, total_size in table_summaries:
+        span = f"{dmin}..{dmax}" if dmin and dmax else "n/a"
+        print(f"  {tbl:<22} {cnt:>9,} rows | keys={keys:>3} | {span:<22} | {total_size:>8}")
 
     non_fin = [r for r in rows if (r["sector"] or "").strip().lower() != "financials"]
     fin = [r for r in rows if (r["sector"] or "").strip().lower() == "financials"]
