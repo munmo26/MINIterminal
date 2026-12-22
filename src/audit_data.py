@@ -39,6 +39,7 @@ def run_audit():
             ("macro_rates", "series_id", "obs_date"),
             ("company_filings", "symbol", "filing_date"),
             ("insider_transactions", "symbol", "filing_date"),
+            ("beneficial_ownership", "symbol", "filing_date"),
         ]
 
         table_summaries = []

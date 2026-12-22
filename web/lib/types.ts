@@ -84,6 +84,11 @@ export interface ScreenerRow {
   insiderPlanSell90d: number | null;
   insiderNet90d: number | null;
   insiderNetEx10b590d: number | null;
+  // SEC Schedule 13D/13G 5%+ beneficial ownership summary
+  hasActive13d: boolean;
+  active13dCount: number;
+  owners5PctCount: number;
+  owners5PctTotalPct: number | null;
 }
 
 export interface MacroLatestEntry {
@@ -279,6 +284,32 @@ export interface InsiderTransactionRow {
   primaryDocument: string | null;
 }
 
+export interface BeneficialOwnershipRow {
+  accessionNumber: string;
+  reportingPersonIndex: number;
+  cik: string;
+  form: string;
+  scheduleType: "13D" | "13G";
+  isAmendment: boolean;
+  filingDate: string;
+  eventDate: string | null;
+  fileNumber: string | null;
+  securitiesClass: string | null;
+  ruleDesignation: string | null;
+  reportingPersonName: string;
+  reportingPersonCik: string | null;
+  reportingPersonTypes: string | null;
+  citizenship: string | null;
+  sharesOwned: number | null;
+  percentOfClass: number | null;
+  soleVotingPower: number | null;
+  sharedVotingPower: number | null;
+  soleDispositivePower: number | null;
+  sharedDispositivePower: number | null;
+  purposeSummary: string | null;
+  primaryDocument: string | null;
+}
+
 export interface SymbolBundle {
   company: {
     symbol: string;
@@ -293,6 +324,7 @@ export interface SymbolBundle {
   segments: SegmentRow[];
   filings: FilingRow[];
   insiders: InsiderTransactionRow[];
+  ownership: BeneficialOwnershipRow[];
   fetchedAt: string;
 }
 

@@ -98,6 +98,11 @@ def main():
             ins_cmd.append("--force")
         steps.append(("Fetch SEC Form 4 Insider Trades (S&P 100)", ins_cmd))
 
+        own_cmd = [py, "-m", "src.fetch_ownership_sec", "--sp100", "--save", "--quiet"]
+        if args.mode == "full":
+            own_cmd.append("--force")
+        steps.append(("Fetch SEC 13D/13G Beneficial Ownership (S&P 100)", own_cmd))
+
     if not args.skip_audit:
         steps.append(("Audit Data Quality", [py, "-m", "src.audit_data"]))
 

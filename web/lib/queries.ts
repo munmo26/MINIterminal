@@ -3,6 +3,7 @@ import { cacheLife, cacheTag } from "next/cache";
 import { sql } from "@/lib/db";
 import type {
   BenchmarkPayload,
+  BeneficialOwnershipRow,
   BenchmarkPoint,
   DailySeriesPoint,
   FilingRow,
@@ -73,6 +74,45 @@ export async function getScreenerData(): Promise<ScreenerPayload> {
         AND COALESCE(it.transaction_date, it.filing_date) >= (a.max_dt - INTERVAL '90 days')
         AND COALESCE(it.transaction_date, it.filing_date) <= a.max_dt
       GROUP BY it.symbol
+    ),
+    own_filings AS (
+      SELECT DISTINCT ON (bo.symbol, bo.accession_number)
+        bo.symbol,
+        bo.accession_number,
+        bo.schedule_type,
+        bo.filing_date,
+        bo.event_date,
+        COALESCE(bo.reporting_person_cik, UPPER(TRIM(bo.reporting_person_name))) AS entity_key,
+        bo.percent_of_class
+      FROM beneficial_ownership bo
+      ORDER BY
+        bo.symbol,
+        bo.accession_number,
+        bo.percent_of_class DESC NULLS LAST,
+        bo.shares_owned DESC NULLS LAST,
+        bo.reporting_person_index ASC
+    ),
+    own_latest AS (
+      SELECT DISTINCT ON (symbol, entity_key)
+        symbol,
+        schedule_type,
+        percent_of_class
+      FROM own_filings
+      ORDER BY
+        symbol,
+        entity_key,
+        filing_date DESC,
+        COALESCE(event_date, filing_date) DESC,
+        accession_number DESC
+    ),
+    own_agg AS (
+      SELECT
+        symbol,
+        COUNT(*) FILTER (WHERE schedule_type = '13D' AND COALESCE(percent_of_class, 0) > 0)::int AS active_13d_count,
+        COUNT(*) FILTER (WHERE COALESCE(percent_of_class, 0) >= 5.0)::int AS owners_5pct_count,
+        SUM(percent_of_class) FILTER (WHERE COALESCE(percent_of_class, 0) >= 5.0) AS owners_5pct_total_pct
+      FROM own_latest
+      GROUP BY symbol
     )
     SELECT
       c.symbol,
@@ -141,7 +181,10 @@ export async function getScreenerData(): Promise<ScreenerPayload> {
       ins.insider_disc_sell_90d,
       ins.insider_plan_sell_90d,
       ins.insider_net_90d,
-      ins.insider_net_ex10b5_90d
+      ins.insider_net_ex10b5_90d,
+      COALESCE(own.active_13d_count, 0) AS active_13d_count,
+      COALESCE(own.owners_5pct_count, 0) AS owners_5pct_count,
+      own.owners_5pct_total_pct
     FROM companies c
     CROSS JOIN LATERAL (
       SELECT
@@ -169,6 +212,7 @@ export async function getScreenerData(): Promise<ScreenerPayload> {
      AND fm.report_date = lr.source_report_date
     LEFT JOIN patched pt ON pt.symbol = c.symbol
     LEFT JOIN ins90 ins ON ins.symbol = c.symbol
+    LEFT JOIN own_agg own ON own.symbol = c.symbol
     ORDER BY lr.market_cap DESC NULLS LAST, c.symbol ASC;
   `,
     sql`
@@ -252,6 +296,10 @@ export async function getScreenerData(): Promise<ScreenerPayload> {
       insiderPlanSell90d: toNum(r.insider_plan_sell_90d),
       insiderNet90d: toNum(r.insider_net_90d),
       insiderNetEx10b590d: toNum(r.insider_net_ex10b5_90d),
+      hasActive13d: Number(r.active_13d_count ?? 0) > 0,
+      active13dCount: Number(r.active_13d_count ?? 0),
+      owners5PctCount: Number(r.owners_5pct_count ?? 0),
+      owners5PctTotalPct: toNum(r.owners_5pct_total_pct),
     };
   });
 
@@ -307,7 +355,7 @@ export async function getSymbolBundle(rawSymbol: string): Promise<SymbolBundle |
   const c = compRows[0];
   const sector = String(c.sector ?? "Unknown");
 
-  const [dailyRaw, fundRaw, metricRaw, segmentRaw, filingRaw, insiderRaw] = await Promise.all([
+  const [dailyRaw, fundRaw, metricRaw, segmentRaw, filingRaw, insiderRaw, ownershipRaw] = await Promise.all([
     sql`
       SELECT
         TO_CHAR(p.date, 'YYYY-MM-DD') AS date,
@@ -422,7 +470,40 @@ export async function getSymbolBundle(rawSymbol: string): Promise<SymbolBundle |
       FROM insider_transactions
       WHERE symbol = ${sym}
       ORDER BY filing_date DESC, transaction_date DESC NULLS LAST, transaction_index ASC;
-    `
+    `,
+    sql`
+      SELECT
+        bo.accession_number,
+        bo.reporting_person_index,
+        bo.cik,
+        bo.form,
+        bo.schedule_type,
+        bo.is_amendment,
+        TO_CHAR(bo.filing_date, 'YYYY-MM-DD') AS filing_date_str,
+        TO_CHAR(bo.event_date, 'YYYY-MM-DD') AS event_date_str,
+        bo.file_number,
+        bo.securities_class,
+        bo.rule_designation,
+        bo.reporting_person_name,
+        bo.reporting_person_cik,
+        bo.reporting_person_types,
+        bo.citizenship,
+        bo.shares_owned,
+        bo.percent_of_class,
+        bo.sole_voting_power,
+        bo.shared_voting_power,
+        bo.sole_dispositive_power,
+        bo.shared_dispositive_power,
+        bo.purpose_summary,
+        bo.primary_document
+      FROM beneficial_ownership bo
+      WHERE bo.symbol = ${sym}
+      ORDER BY
+        bo.filing_date DESC,
+        bo.event_date DESC NULLS LAST,
+        bo.accession_number DESC,
+        bo.reporting_person_index ASC;
+    `,
   ]);
 
   const dailySeries: DailySeriesPoint[] = dailyRaw.map((r) => ({
@@ -592,6 +673,32 @@ export async function getSymbolBundle(rawSymbol: string): Promise<SymbolBundle |
     primaryDocument: r.primary_document ? String(r.primary_document) : null,
   }));
 
+  const ownership: BeneficialOwnershipRow[] = ownershipRaw.map((r) => ({
+    accessionNumber: String(r.accession_number),
+    reportingPersonIndex: Number(r.reporting_person_index),
+    cik: String(r.cik),
+    form: String(r.form),
+    scheduleType: String(r.schedule_type) === "13D" ? "13D" : "13G",
+    isAmendment: Boolean(r.is_amendment),
+    filingDate: String(r.filing_date_str),
+    eventDate: r.event_date_str ? String(r.event_date_str) : null,
+    fileNumber: r.file_number ? String(r.file_number) : null,
+    securitiesClass: r.securities_class ? String(r.securities_class) : null,
+    ruleDesignation: r.rule_designation ? String(r.rule_designation) : null,
+    reportingPersonName: String(r.reporting_person_name),
+    reportingPersonCik: r.reporting_person_cik ? String(r.reporting_person_cik) : null,
+    reportingPersonTypes: r.reporting_person_types ? String(r.reporting_person_types) : null,
+    citizenship: r.citizenship ? String(r.citizenship) : null,
+    sharesOwned: toNum(r.shares_owned),
+    percentOfClass: toNum(r.percent_of_class),
+    soleVotingPower: toNum(r.sole_voting_power),
+    sharedVotingPower: toNum(r.shared_voting_power),
+    soleDispositivePower: toNum(r.sole_dispositive_power),
+    sharedDispositivePower: toNum(r.shared_dispositive_power),
+    purposeSummary: r.purpose_summary ? String(r.purpose_summary) : null,
+    primaryDocument: r.primary_document ? String(r.primary_document) : null,
+  }));
+
   return {
     company: {
       symbol: String(c.symbol),
@@ -606,6 +713,7 @@ export async function getSymbolBundle(rawSymbol: string): Promise<SymbolBundle |
     segments,
     filings,
     insiders,
+    ownership,
     fetchedAt: new Date().toISOString(),
   };
 }

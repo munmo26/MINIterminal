@@ -449,6 +449,56 @@ def init_db():
             END IF;
         END $$;
         """,
+        """
+        CREATE TABLE IF NOT EXISTS beneficial_ownership (
+            symbol TEXT NOT NULL REFERENCES companies(symbol) ON DELETE CASCADE,
+            accession_number TEXT NOT NULL,
+            reporting_person_index SMALLINT NOT NULL,
+            cik TEXT NOT NULL,
+            form TEXT NOT NULL,
+            schedule_type TEXT NOT NULL CHECK (schedule_type IN ('13D', '13G')),
+            is_amendment BOOLEAN NOT NULL DEFAULT FALSE,
+            filing_date DATE NOT NULL,
+            event_date DATE,
+            file_number TEXT,
+            securities_class TEXT,
+            rule_designation TEXT,
+            reporting_person_name TEXT NOT NULL,
+            reporting_person_cik TEXT,
+            reporting_person_types TEXT,
+            citizenship TEXT,
+            shares_owned DOUBLE PRECISION,
+            percent_of_class DOUBLE PRECISION,
+            sole_voting_power DOUBLE PRECISION,
+            shared_voting_power DOUBLE PRECISION,
+            sole_dispositive_power DOUBLE PRECISION,
+            shared_dispositive_power DOUBLE PRECISION,
+            purpose_summary TEXT,
+            primary_document TEXT,
+            updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+            PRIMARY KEY (symbol, accession_number, reporting_person_index)
+        );
+        """,
+        """
+        CREATE INDEX IF NOT EXISTS idx_beneficial_ownership_sym_date
+            ON beneficial_ownership (symbol, filing_date DESC, event_date DESC);
+        """,
+        """
+        CREATE INDEX IF NOT EXISTS idx_beneficial_ownership_sym_type_date
+            ON beneficial_ownership (symbol, schedule_type, filing_date DESC);
+        """,
+        """
+        DO $$
+        BEGIN
+            IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'web_readonly') THEN
+                GRANT SELECT ON beneficial_ownership TO web_readonly;
+            END IF;
+        END $$;
+        """,
+        """
+        ALTER TABLE companies
+            ADD COLUMN IF NOT EXISTS ownership_synced_date DATE;
+        """,
     ]
 
     with engine.begin() as conn:

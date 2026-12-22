@@ -48,7 +48,9 @@ type SortKey =
   | "insiderDiscSell90d"
   | "insiderPlanSell90d"
   | "insiderNet90d"
-  | "insiderNetEx10b590d";
+  | "insiderNetEx10b590d"
+  | "active13dCount"
+  | "owners5PctTotalPct";
 
 interface Props {
   rows: ScreenerRow[];
@@ -239,6 +241,7 @@ export default function ScreenerPane({
   const [maxPe, setMaxPe] = useState("");
   const [minRoic, setMinRoic] = useState("");
   const [onlyCodeP, setOnlyCodeP] = useState(false);
+  const [only13d, setOnly13d] = useState(false);
   const [sortKey, setSortKey] = useState<SortKey>("marketCap");
   const [sortDir, setSortDir] = useState<"asc" | "desc">("desc");
 
@@ -246,6 +249,7 @@ export default function ScreenerPane({
     () => rows.filter((r) => r.insiderBuyers90d > 0).length,
     [rows]
   );
+  const count13d = useMemo(() => rows.filter((r) => r.hasActive13d).length, [rows]);
 
   function toggleSort(key: SortKey) {
     if (sortKey === key) {
@@ -264,6 +268,7 @@ export default function ScreenerPane({
     const list = rows.filter((r) => {
       if (sector !== "ALL" && r.sector !== sector) return false;
       if (onlyCodeP && r.insiderBuyers90d <= 0) return false;
+      if (only13d && !r.hasActive13d) return false;
       if (q && !r.symbol.toLowerCase().includes(q) && !r.companyName.toLowerCase().includes(q)) {
         return false;
       }
@@ -289,7 +294,7 @@ export default function ScreenerPane({
       if (bv === null) return -1;
       return sortDir === "asc" ? av - bv : bv - av;
     });
-  }, [rows, query, sector, maxPe, minRoic, onlyCodeP, sortKey, sortDir]);
+  }, [rows, query, sector, maxPe, minRoic, onlyCodeP, only13d, sortKey, sortDir]);
 
   const arrow = (key: SortKey) =>
     sortKey === key ? (sortDir === "desc" ? "▼" : "▲") : "";
@@ -301,7 +306,7 @@ export default function ScreenerPane({
     { id: "EFF", label: "EFFICIENCY" },
     { id: "LEV", label: "LEVERAGE & DIV" },
     { id: "QUAL", label: "QUALITY" },
-    { id: "INS", label: "INSIDERS 90D" },
+    { id: "INS", label: "INSIDERS & 13D" },
   ];
 
   return (
@@ -378,6 +383,19 @@ export default function ScreenerPane({
           }`}
         >
           BUY P ({codePCount})
+        </button>
+
+        <button
+          type="button"
+          title="Filter to stocks with active SEC Schedule 13D activist / >5% controlling filings"
+          onClick={() => setOnly13d((v) => !v)}
+          className={`h-6 rounded border px-2 font-mono text-[10px] font-semibold transition-colors ${
+            only13d
+              ? "border-rose-500/60 bg-rose-500 text-slate-950"
+              : "border-rose-500/35 bg-rose-500/10 text-rose-300 hover:bg-rose-500/20"
+          }`}
+        >
+          13D ({count13d})
         </button>
 
         <span className="ml-auto font-mono text-[10px] text-slate-400">
@@ -477,7 +495,9 @@ export default function ScreenerPane({
                   <th title="Discretionary open-market sales (Code S, non-10b5-1) in trailing 90 days" className="cursor-pointer px-2 py-1.5 text-right hover:text-amber-300" onClick={() => toggleSort("insiderDiscSell90d")}>DISC SELL {arrow("insiderDiscSell90d")}</th>
                   <th title="Pre-scheduled Rule 10b5-1 open-market sales in trailing 90 days" className="cursor-pointer px-2 py-1.5 text-right hover:text-amber-300" onClick={() => toggleSort("insiderPlanSell90d")}>10b5 SELL {arrow("insiderPlanSell90d")}</th>
                   <th title="Total net open-market insider flow (Code P minus all Code S)" className="cursor-pointer px-2 py-1.5 text-right hover:text-amber-300" onClick={() => toggleSort("insiderNet90d")}>NET 90D {arrow("insiderNet90d")}</th>
-                  <th title="Discretionary net insider flow (Code P minus discretionary Code S, excluding 10b5-1)" className="cursor-pointer px-2 py-1.5 text-right hover:text-amber-300" onClick={() => toggleSort("insiderNetEx10b590d")}>EX-10b5 NET {arrow("insiderNetEx10b590d")}</th>
+                  <th title="Discretionary net insider flow (non-10b5-1 Code P minus non-10b5-1 Code S)" className="cursor-pointer px-2 py-1.5 text-right hover:text-amber-300" onClick={() => toggleSort("insiderNetEx10b590d")}>EX-10b5 NET {arrow("insiderNetEx10b590d")}</th>
+                  <th title="Total reported stake across active >=5% Schedule 13D/13G holders (co-filers deduplicated)" className="cursor-pointer px-2 py-1.5 text-right hover:text-amber-300" onClick={() => toggleSort("owners5PctTotalPct")}>5%+ OWN {arrow("owners5PctTotalPct")}</th>
+                  <th title="Active SEC Schedule 13D filings (activist / controlling 5%+ holders)" className="cursor-pointer px-2 py-1.5 text-right hover:text-amber-300" onClick={() => toggleSort("active13dCount")}>13D {arrow("active13dCount")}</th>
                 </>
               )}
             </tr>
@@ -633,6 +653,20 @@ export default function ScreenerPane({
                         }`}
                       >
                         {fmtCompactUsd(r.insiderNetEx10b590d, true)}
+                      </td>
+                      <td className="whitespace-nowrap px-2 py-1 text-right text-sky-300">
+                        {r.owners5PctTotalPct !== null
+                          ? `${r.owners5PctTotalPct.toFixed(1)}% (${r.owners5PctCount})`
+                          : "—"}
+                      </td>
+                      <td className="whitespace-nowrap px-2 py-1 text-right">
+                        {r.hasActive13d ? (
+                          <span className="rounded border border-rose-500/50 bg-rose-500/15 px-1.5 py-0.5 text-[9px] font-bold text-rose-300">
+                            13D ×{r.active13dCount}
+                          </span>
+                        ) : (
+                          <span className="text-slate-600">—</span>
+                        )}
                       </td>
                     </>
                   )}

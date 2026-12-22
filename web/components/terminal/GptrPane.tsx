@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import { ExternalLink, Search } from "lucide-react";
 import { fmtPrice } from "@/lib/format";
 import EventStudyView from "@/components/terminal/EventStudyView";
+import OwnershipView from "@/components/terminal/OwnershipView";
 import type { BenchmarkPayload, InsiderTransactionRow, SymbolBundle } from "@/lib/types";
 
 type TradeFilter = "OPEN_MKT" | "BUY_P" | "SELL_DISC" | "SELL_10B5" | "ALL";
@@ -130,7 +131,17 @@ interface Props {
 }
 
 export default function GptrPane({ bundle, benchmark = null }: Props) {
-  const [viewMode, setViewMode] = useState<"TRANSACTIONS" | "EVENT_STUDY">("TRANSACTIONS");
+  const [viewMode, setViewMode] = useState<"TRANSACTIONS" | "OWNERSHIP" | "EVENT_STUDY">("TRANSACTIONS");
+  const ownershipSummary = useMemo(() => {
+    const rows = bundle.ownership ?? [];
+    const accs = new Set<string>();
+    let has13d = false;
+    for (const r of rows) {
+      accs.add(r.accessionNumber);
+      if (r.scheduleType === "13D" && (r.percentOfClass ?? 0) > 0) has13d = true;
+    }
+    return { filingCount: accs.size, has13d };
+  }, [bundle.ownership]);
   const [tradeFilter, setTradeFilter] = useState<TradeFilter>("OPEN_MKT");
   const [windowFilter, setWindowFilter] = useState<WindowFilter>("1Y");
   const [searchText, setSearchText] = useState("");
@@ -331,6 +342,28 @@ export default function GptrPane({ bundle, benchmark = null }: Props) {
           </button>
           <button
             type="button"
+            onClick={() => setViewMode("OWNERSHIP")}
+            className={`inline-flex items-center gap-1 rounded px-2 py-0.5 font-semibold ${
+              viewMode === "OWNERSHIP"
+                ? "bg-rose-500 text-slate-950"
+                : "text-slate-400 hover:bg-[#161D29] hover:text-slate-100"
+            }`}
+          >
+            <span>5%+ OWNERS ({ownershipSummary.filingCount})</span>
+            {ownershipSummary.has13d && (
+              <span
+                className={`rounded px-1 text-[8.5px] font-bold ${
+                  viewMode === "OWNERSHIP"
+                    ? "bg-slate-950/30 text-slate-950"
+                    : "bg-rose-500/20 text-rose-300"
+                }`}
+              >
+                13D
+              </span>
+            )}
+          </button>
+          <button
+            type="button"
             onClick={() => setViewMode("EVENT_STUDY")}
             className={`rounded px-2 py-0.5 font-semibold ${
               viewMode === "EVENT_STUDY"
@@ -344,11 +377,15 @@ export default function GptrPane({ bundle, benchmark = null }: Props) {
         <span className="text-[9px] text-slate-500">
           {viewMode === "EVENT_STUDY"
             ? "PIT Insider Abnormal Drift (filing_date)"
-            : "Rule 10b5-1 & Cluster Buy Analysis"}
+            : viewMode === "OWNERSHIP"
+              ? "SEC Schedule 13D (Activist) & 13G (5%+ Holders)"
+              : "Rule 10b5-1 & Cluster Buy Analysis"}
         </span>
       </div>
       {viewMode === "EVENT_STUDY" ? (
         <EventStudyView mode="GPTR" bundle={bundle} benchmark={benchmark} />
+      ) : viewMode === "OWNERSHIP" ? (
+        <OwnershipView bundle={bundle} />
       ) : (
         <>
 <div className="flex flex-wrap items-center justify-between gap-1.5 border-b border-[#232A34] bg-[#0B0E13] px-2.5 py-1.5 font-mono text-[10px]">
