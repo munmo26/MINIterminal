@@ -22,7 +22,7 @@ export default function GuideModal({ open, onClose }: Props) {
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-[1px]"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-[1px] print:hidden"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
@@ -52,14 +52,15 @@ export default function GuideModal({ open, onClose }: Props) {
               1. OVERVIEW {"&"} POINT-IN-TIME DATA ARCHITECTURE
             </h3>
             <p>
-              SP100 Terminal is a tiled quantitative workspace for fundamental, risk, and event
-              analysis across the <strong>S{"&"}P 100</strong> universe. Financial statements,
-              segment breakdowns, 8-K events, and Form 4 insider XMLs are sourced directly from{" "}
-              <strong>SEC EDGAR</strong> and paired with daily stock and <code>SPY</code> benchmark
-              prices from <strong>Yahoo Finance</strong> plus live US Treasury / macro rates from{" "}
-              <strong>FRED</strong>. Every ratio is computed strictly{" "}
-              <strong>Point-in-Time (PIT)</strong> using actual SEC filing dates to eliminate
-              look-ahead bias.
+              SP100 Terminal is a tiled quantitative workspace for fundamental, valuation,
+              portfolio, risk, and event-study analysis across the <strong>S{"&"}P 100</strong>{" "}
+              universe. Financial statements, segment breakdowns, 8-K events, Form 4 insider XMLs,
+              and Schedule 13D/13G beneficial ownership XMLs are sourced directly from{" "}
+              <strong>SEC EDGAR</strong> and paired with daily stock and <code>SPY</code>{" "}
+              benchmark prices from <strong>Yahoo Finance</strong> plus live US Treasury / macro
+              rates from <strong>FRED</strong> across 11 normalized PostgreSQL tables on Neon.
+              Every ratio is computed strictly <strong>Point-in-Time (PIT)</strong> using actual
+              SEC filing dates to eliminate look-ahead bias.
             </p>
             <ul className="mt-2 list-disc space-y-1 pl-5 text-slate-400">
               <li>
@@ -70,14 +71,15 @@ export default function GuideModal({ open, onClose }: Props) {
               <li>
                 <strong>Quarterly / TTM Accounting Metrics (40 metrics):</strong> Margins, returns
                 on capital (ROA, ROE, ROIC, ROCE), liquidity, interest coverage, activity turnover
-                (DSO, DOH), capital structure, and dividend sustainability.
+                (DSO, DOH), capital structure, dividend sustainability, and forensic scores
+                (Piotroski F, Altman Z, Beneish M).
               </li>
             </ul>
           </section>
 
           <section className="rounded border border-[#232A34] bg-[#0B0E13] p-3">
             <h3 className="mb-1.5 font-mono text-xs font-semibold text-amber-400">
-              2. KEYBOARD COMMAND BAR
+              2. KEYBOARD COMMAND BAR {"&"} REPORTING
             </h3>
             <p>
               Press{" "}
@@ -87,7 +89,8 @@ export default function GuideModal({ open, onClose }: Props) {
                 Ctrl+K
               </code>{" "}
               from anywhere in the workspace to focus the top command bar, then enter a ticker, a
-              module code, or both:
+              module code, or both. Click <code>TEAR SHEET</code> in the top bar at any time to
+              open a one-page print-ready PDF research summary for the active symbol.
             </p>
             <div className="mt-2 grid grid-cols-1 gap-1.5 font-mono text-[11px] sm:grid-cols-2">
               <div className="rounded border border-[#1E2530] bg-[#10151C] px-2.5 py-1.5">
@@ -95,12 +98,12 @@ export default function GuideModal({ open, onClose }: Props) {
                 <span className="text-slate-400">— Switch all linked panes to NVDA</span>
               </div>
               <div className="rounded border border-[#1E2530] bg-[#10151C] px-2.5 py-1.5">
-                <span className="text-amber-300">AAPL MET</span>{" "}
-                <span className="text-slate-400">— Open Ratios {"&"} DuPont for AAPL</span>
+                <span className="text-amber-300">AAPL VAL</span>{" "}
+                <span className="text-slate-400">— Open DCF {"&"} Football Field for AAPL</span>
               </div>
               <div className="rounded border border-[#1E2530] bg-[#10151C] px-2.5 py-1.5">
-                <span className="text-amber-300">MSFT FIN</span>{" "}
-                <span className="text-slate-400">— Open Financial Statements for MSFT</span>
+                <span className="text-amber-300">TMUS GPTR</span>{" "}
+                <span className="text-slate-400">— Open Insiders, 13D/13G {"&"} Event Study</span>
               </div>
               <div className="rounded border border-[#1E2530] bg-[#10151C] px-2.5 py-1.5">
                 <span className="text-amber-300">JPM PEER</span>{" "}
@@ -111,7 +114,7 @@ export default function GuideModal({ open, onClose }: Props) {
 
           <section className="rounded border border-[#232A34] bg-[#0B0E13] p-3">
             <h3 className="mb-1.5 font-mono text-xs font-semibold text-amber-400">
-              3. MULTI-PANE WORKSPACE, LINKING {"&"} AUTO-SAVE
+              3. MULTI-PANE WORKSPACE, LINKING, EXPORT {"&"} AUTO-SAVE
             </h3>
             <ul className="list-disc space-y-1.5 pl-5">
               <li>
@@ -130,45 +133,55 @@ export default function GuideModal({ open, onClose }: Props) {
                 that module full-screen without losing your split layout.
               </li>
               <li>
+                <strong>CSV Export {"&"} Tear Sheet:</strong> Export filtered/sorted rows from{" "}
+                <code>SCR</code> (including Quant Scores) or active statements from{" "}
+                <code>FIN</code> as Excel-ready UTF-8 CSV files, or generate a one-page white-paper{" "}
+                <code>TEAR SHEET</code> for printing / saving to PDF.
+              </li>
+              <li>
                 <strong>Persistent State:</strong> Your active symbol, pane assignments, split
-                proportions, and typography preferences are saved automatically in browser storage
-                and restored after page reloads. Use <code>RESET LAYOUT</code> inside{" "}
-                <code>FONTS</code> to restore defaults.
+                proportions, custom portfolios, and typography preferences are saved automatically
+                in browser storage. Use <code>RESET LAYOUT</code> inside <code>FONTS</code> to
+                restore defaults.
               </li>
             </ul>
           </section>
 
           <section className="rounded border border-[#232A34] bg-[#0B0E13] p-3">
             <h3 className="mb-1.5 font-mono text-xs font-semibold text-amber-400">
-              4. CORE MODULES
+              4. CORE MODULES (13 WORKSPACE PANES)
             </h3>
             <div className="space-y-2">
               <div>
                 <span className="rounded bg-amber-500 px-1.5 py-0.5 font-mono text-[10px] font-bold text-slate-950">
                   SCR
                 </span>{" "}
-                <strong>Universe Screener:</strong> Cross-sectional S{"&"}P 100 grid split across
-                seven views (Valuation, Profitability, Liquidity, Efficiency, Leverage {"&"} Div,
-                Quality, and <code>INSIDERS 90D</code>) with GICS sector filtering, Max P/E and Min
-                ROIC cutoffs, a trailing 90-day <code>INS 90D</code> insider flow column, one-click{" "}
-                <code>BUY P</code> open-market insider filter, and column sorting. Selecting any row
-                updates all linked panes.
+                <strong>Universe Screener {"&"} Quant Ranker:</strong> Cross-sectional S{"&"}P 100
+                grid across eight views (Valuation, Profitability, Liquidity, Efficiency, Leverage{" "}
+                {"&"} Div, Quality, <code>INSIDERS {"&"} 13D</code>, and <code>QUANT SCORE</code>).
+                The <strong>Quant Ranker</strong> scores stocks 0–100 across{" "}
+                <code>VALUE</code>, <code>QUALITY</code>, <code>MOMENTUM</code> (65%{" "}
+                <code>12M-1M</code> + 35% <code>3M</code>), and <code>OWNERSHIP</code> (Form 4 +
+                13D) in either <code>S{"&"}P 100</code> or <code>SECTOR-NEUTRAL</code> mode with 4
+                weight presets. Includes GICS sector filtering, Max P/E and Min ROIC cutoffs,
+                one-click <code>BUY P</code> and <code>13D</code> filters, and active-view{" "}
+                <code>CSV</code> export.
               </div>
               <div>
                 <span className="rounded bg-amber-500 px-1.5 py-0.5 font-mono text-[10px] font-bold text-slate-950">
                   PX
                 </span>{" "}
-                <strong>Price {"&"} Valuation Bands:</strong> Default <code>PRICE</code> view plots
-                daily price (<code>AREA</code> or <code>CANDLE</code>, <code>CLOSE</code> or
-                dividend-adjusted <code>ADJ</code>) with optional volume histogram (<code>VOL</code>)
-                and live OHLCV / range return readouts. Selecting any multiple (<code>P/E</code>,{" "}
-                <code>EV/EBITDA</code>, <code>EV/EBIT</code>, <code>EV/REV</code>, <code>P/B</code>,{" "}
-                <code>P/FCF</code>, <code>ROE</code>) adds a synchronized lower pane with historical{" "}
+                <strong>Price {"&"} Valuation Bands:</strong> Daily price (<code>AREA</code> or{" "}
+                <code>CANDLE</code>, <code>CLOSE</code> or dividend-adjusted <code>ADJ</code>) with
+                optional volume histogram (<code>VOL</code>) and live OHLCV / range return readouts.
+                Selecting any multiple (<code>P/E</code>, <code>EV/EBITDA</code>,{" "}
+                <code>EV/EBIT</code>, <code>EV/REV</code>, <code>P/B</code>, <code>P/FCF</code>,{" "}
+                <code>ROE</code>) adds a synchronized lower pane with historical{" "}
                 <strong>P25</strong>, <strong>MED</strong>, and <strong>P75</strong> percentile
                 bands and current percentile rank (<code>PCTL</code>). Toggle <code>EVT</code> to
                 overlay <code>10-K</code>, <code>10-Q</code>, earnings <code>8-K 2.02</code>, and
-                Form 4 open-market <code>BUY P</code> insider markers on the price series; hover or
-                click any marked bar to pin details and open the official SEC filing.
+                Form 4 open-market <code>BUY P</code> markers; click any marked bar to pin details
+                and open the official SEC filing.
               </div>
               <div>
                 <span className="rounded bg-amber-500 px-1.5 py-0.5 font-mono text-[10px] font-bold text-slate-950">
@@ -185,9 +198,9 @@ export default function GuideModal({ open, onClose }: Props) {
                 </span>{" "}
                 <strong>Financial Statements:</strong> Income Statement, Balance Sheet, and Cash
                 Flow tables with <code>QUARTERLY / ANNUAL (FY)</code> switching,{" "}
-                <code>VALUES / YOY %</code> toggle, derived Free Cash Flow, and an SEC filing date
-                audit row. An amber <code>P</code> badge flags values backed by a verified
-                supplemental patch.
+                <code>VALUES / YOY %</code> toggle, derived Free Cash Flow, an SEC filing date audit
+                row, and one-click <code>CSV</code> export of the active view. An amber{" "}
+                <code>P</code> badge flags values backed by a verified supplemental patch.
               </div>
               <div>
                 <span className="rounded bg-amber-500 px-1.5 py-0.5 font-mono text-[10px] font-bold text-slate-950">
@@ -227,66 +240,75 @@ export default function GuideModal({ open, onClose }: Props) {
                 empirical historical <code>1D VaR / ES (95% {"&"} 99%)</code>, sample skewness and
                 excess kurtosis, <code>ROLL VOL</code>, and a live Pearson correlation matrix.
                 Benchmarked by default against <code>SPY (S{"&"}P 500)</code> (or any peer) with
-                OLS <code>Beta</code>, <code>ROLL BETA</code>, annualized <code>Jensen{"'"}s Alpha</code>,{" "}
-                <code>Information Ratio</code>, <code>Tracking Error</code>,{" "}
-                <code>Treynor Ratio</code>, and <code>Up/Down Capture</code>.
+                OLS <code>Beta</code>, <code>ROLL BETA</code>, annualized{" "}
+                <code>Jensen{"'"}s Alpha</code>, <code>Information Ratio</code>,{" "}
+                <code>Tracking Error</code>, <code>Treynor Ratio</code>, and{" "}
+                <code>Up/Down Capture</code>.
               </div>
               <div>
                 <span className="rounded bg-amber-500 px-1.5 py-0.5 font-mono text-[10px] font-bold text-slate-950">
                   VAL
                 </span>{" "}
-                <strong>DCF Valuation {"&"} Reverse DCF:</strong> Two-stage enterprise DCF
-                anchored to real SEC <code>FCFF TTM</code>, <code>FCF TTM</code>, or{" "}
+                <strong>DCF Valuation, Reverse DCF {"&"} Football Field:</strong> Two-stage
+                enterprise DCF anchored to real SEC <code>FCFF TTM</code>, <code>FCF TTM</code>, or{" "}
                 <code>3Y AVG FCF</code> and live Net Debt bridges, with a Bottom-Up WACC helper,
-                Gordon Growth / Exit Multiple 5{"×"}5 sensitivity matrix, and bisection{" "}
-                <code>Reverse DCF</code> compared against historical SEC CAGRs (Justified P/B model
-                for Financials).
+                Gordon Growth / Exit Multiple 5×5 sensitivity matrix, bisection{" "}
+                <code>Reverse DCF</code>, and a live <strong>Valuation Football Field</strong>{" "}
+                chart comparing the 52-week range, 5Y historical {"&"} GICS peer{" "}
+                <code>P25–P75</code> bands, and live DCF / Justified P/B range against the
+                current stock price and Blended Median (Justified P/B model for Financials).
               </div>
               <div>
                 <span className="rounded bg-amber-500 px-1.5 py-0.5 font-mono text-[10px] font-bold text-slate-950">
                   PORT
                 </span>{" "}
-                <strong>Portfolio Analytics {"&"} Backtest:</strong> Build persistent custom
-                portfolios/watchlists (saved locally) with weighted harmonic <code>P/E</code>{" "}
-                {"&"} <code>P/B</code>, weighted <code>ROIC / FCF Yield / F-Score / Z-Score</code>,
-                GICS sector allocation, variance-based risk attribution, diversification ratio, and
-                historical backtesting (<code>B{"&"}H</code>, <code>MONTHLY</code>,{" "}
-                <code>DAILY</code> rebalance) benchmarked by default against{" "}
-                <code>SPY (S{"&"}P 500)</code> (or <code>1/N</code> equal-weight / any S{"&"}P 100
-                ticker) with realized Portfolio <code>Beta</code>, <code>Jensen{"'"}s Alpha</code>,{" "}
-                <code>Information Ratio</code>, <code>Tracking Error</code>, and{" "}
-                <code>Up/Down Capture</code>.
+                <strong>Portfolio Backtest, Optimizer {"&"} Stress Tests:</strong> Build persistent
+                custom portfolios/watchlists with weighted harmonic <code>P/E</code> {"&"}{" "}
+                <code>P/B</code>, weighted quality metrics, GICS sector allocation, risk
+                attribution, and backtesting (<code>B{"&"}H</code>, <code>MONTHLY</code>,{" "}
+                <code>DAILY</code>) vs <code>SPY</code>. Switch to{" "}
+                <code>OPTIMIZE {"&"} STRESS</code> for long-only <code>MIN-VAR</code>,{" "}
+                <code>MAX SHARPE</code>, and <code>RISK PARITY</code> optimization (with max-weight
+                caps, optional 15% covariance shrinkage, and one-click <code>APPLY WEIGHTS</code>)
+                plus 2020–2026 historical crisis stress tests vs <code>SPY</code>.
               </div>
               <div>
                 <span className="rounded bg-amber-500 px-1.5 py-0.5 font-mono text-[10px] font-bold text-slate-950">
                   CRV
                 </span>{" "}
                 <strong>US Treasury Yield Curve {"&"} Macro Rates:</strong> Live 9-tenor US
-                Treasury curve (<code>1M</code>–<code>30Y</code>) with 1M/3M/1Y shift overlays,
-                recession spreads (<code>10Y-2Y</code>, <code>10Y-3M</code>), real 10Y yield (
-                <code>DGS10 − T10YIE</code>), Fed Funds, and US HY OAS from Neon. Automatically
-                seeds live <code>DGS3MO</code> into <code>RISK</code>/<code>PORT</code> and{" "}
-                <code>DGS10</code> into <code>VAL</code>.
+                Treasury curve (<code>1M</code>–<code>30Y</code>) with 1M/3M/1Y shift
+                overlays, recession spreads (<code>10Y-2Y</code>, <code>10Y-3M</code>), real 10Y
+                yield (<code>DGS10 − T10YIE</code>), Fed Funds, and US HY OAS from Neon.
+                Automatically seeds live <code>DGS3MO</code> into <code>RISK</code>/
+                <code>PORT</code> and <code>DGS10</code> into <code>VAL</code>.
               </div>
               <div>
                 <span className="rounded bg-amber-500 px-1.5 py-0.5 font-mono text-[10px] font-bold text-slate-950">
                   CF
                 </span>{" "}
-                <strong>SEC EDGAR Filings {"&"} 8-K Events:</strong> Full filing timeline (
-                <code>10-K</code>, <code>10-Q</code>, <code>8-K</code>, <code>DEF 14A</code>) with
-                translated Form 8-K Item codes (earnings <code>2.02</code>, executive/board changes{" "}
-                <code>5.02</code>, M{"&"}A, debt, and high-alert accounting/cyber flags) plus direct{" "}
-                <code>DOC</code> and <code>INDEX</code> links to official SEC EDGAR filings.
+                <strong>SEC EDGAR Filings, 8-K Events {"&"} Event Study:</strong> Full filing
+                timeline (<code>10-K</code>, <code>10-Q</code>, <code>8-K</code>,{" "}
+                <code>DEF 14A</code>) with translated Form 8-K Item codes and direct{" "}
+                <code>DOC</code>/<code>INDEX</code> SEC links. Switch to{" "}
+                <code>EVENT STUDY (vs SPY)</code> for PIT abnormal-return analysis on{" "}
+                <code>8-K 2.02</code> earnings, <code>8-K 5.02</code> exec/board changes, and{" "}
+                <code>10-K</code> filings (<code>MKT-ADJ</code> or <code>OLS [-150,-21]</code>,{" "}
+                <code>CAR / BHAR</code>, interactive <code>CAAR</code> path,{" "}
+                <code>POS/NEG SHOCK PEAD</code> drift split, and <code>LOW N</code> guard).
               </div>
               <div>
                 <span className="rounded bg-amber-500 px-1.5 py-0.5 font-mono text-[10px] font-bold text-slate-950">
                   GPTR
                 </span>{" "}
-                <strong>Insider Trading (SEC Form 4):</strong> Parses official Form 4 XML filings to
-                separate open-market cash buys (<code>Code P</code>) from discretionary sales vs.
-                planned <code>Rule 10b5-1</code> sales (via XML <code>aff10b5One</code> flag and
-                footnote analysis), with 30-day <code>Cluster Buy</code> detection, top active
-                insiders summary, and direct Form 4 links.
+                <strong>Insiders (Form 4), 5%+ Owners (13D/13G) {"&"} Event Study:</strong> Parses
+                official Form 4 XML filings separating open-market buys (<code>Code P</code>) from
+                discretionary vs. planned <code>Rule 10b5-1</code> sales with 30-day{" "}
+                <code>Cluster Buy</code> detection. Switch to <code>5%+ OWNERS</code> for SEC
+                Schedule <code>13D</code> (activist) and <code>13G</code> (passive ≥5%)
+                holders with co-filer deduplication, <code>Δ vs PRIOR</code>, voting power,
+                and Item 4 summaries, or <code>EVENT STUDY (vs SPY)</code> for post-filing insider
+                drift out to <code>+60D</code>.
               </div>
             </div>
           </section>
@@ -297,10 +319,13 @@ export default function GuideModal({ open, onClose }: Props) {
             </h3>
             <ul className="list-disc space-y-1 pl-5 text-slate-400">
               <li>
-                <strong>GICS Financials Treatment:</strong> Enterprise value multiples, FCF,
-                current/quick liquidity ratios, debt-to-equity, and gross margins are intentionally
-                omitted (<code>FIN</code> / <code>N/A (FIN)</code>) for the 15 Financials companies
-                to prevent distorted comparisons.
+                <strong>GICS Financials Treatment:</strong> Enterprise value multiples
+                (<code>EV/EBITDA</code>, <code>EV/EBIT</code>, <code>EV/Rev</code>), FCF/ROIC/ROCE,
+                gross/operating margins, current/quick liquidity ratios, and F/Z/M scores are
+                intentionally omitted (<code>FIN</code> / <code>N/A (FIN)</code>) for the 15
+                Financials companies to prevent distorted comparisons. In <code>VAL</code> and{" "}
+                <code>QUANT SCORE</code>, Financials are evaluated on bank-valid P/E, P/B, ROE,
+                ROA, Equity Ratio, and Justified P/B.
               </li>
               <li>
                 <strong>Custom Fonts:</strong> Open <code>FONTS</code> in the top bar to switch
