@@ -74,3 +74,27 @@ jobs:
           fi
           echo "Running: python -m src.run_pipeline $ARGS"
           python -m src.run_pipeline $ARGS
+
+      - name: Revalidate Vercel production cache
+        if: success()
+        env:
+          VERCEL_APP_URL: ${{ secrets.VERCEL_APP_URL }}
+          REVALIDATE_SECRET: ${{ secrets.REVALIDATE_SECRET }}
+        run: |
+          if [ -z "$VERCEL_APP_URL" ] || [ -z "$REVALIDATE_SECRET" ]; then
+            echo "Skipping Vercel cache revalidation (VERCEL_APP_URL or REVALIDATE_SECRET secret not set)."
+            exit 0
+          fi
+          ENDPOINT="${VERCEL_APP_URL%/}/api/revalidate"
+          echo "Triggering cache revalidation at $ENDPOINT..."
+          HTTP_CODE=$(curl -sS -o /tmp/reval_resp.json -w "%{http_code}" \
+            -X POST "$ENDPOINT" \
+            -H "Authorization: Bearer $REVALIDATE_SECRET" \
+            -H "Content-Type: application/json" \
+            -d '{"tags":["market-data","macro-rates"]}')
+          cat /tmp/reval_resp.json
+          echo ""
+          if [ "$HTTP_CODE" -lt 200 ] || [ "$HTTP_CODE" -ge 300 ]; then
+            echo "Revalidation failed with HTTP $HTTP_CODE"
+            exit 1
+          fi
