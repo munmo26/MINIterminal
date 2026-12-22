@@ -184,7 +184,12 @@ export async function getScreenerData(): Promise<ScreenerPayload> {
       ins.insider_net_ex10b5_90d,
       COALESCE(own.active_13d_count, 0) AS active_13d_count,
       COALESCE(own.owners_5pct_count, 0) AS owners_5pct_count,
-      own.owners_5pct_total_pct
+      own.owners_5pct_total_pct,
+      mom.ret_12m_1m,
+      mom.ret_3m,
+      mom.ret_1y,
+      mom.high_52w,
+      mom.low_52w
     FROM companies c
     CROSS JOIN LATERAL (
       SELECT
@@ -213,6 +218,35 @@ export async function getScreenerData(): Promise<ScreenerPayload> {
     LEFT JOIN patched pt ON pt.symbol = c.symbol
     LEFT JOIN ins90 ins ON ins.symbol = c.symbol
     LEFT JOIN own_agg own ON own.symbol = c.symbol
+    LEFT JOIN LATERAL (
+      SELECT
+        CASE WHEN p_1m > 0 AND p_12m > 0 THEN (p_1m / p_12m) - 1.0 ELSE NULL END AS ret_12m_1m,
+        CASE WHEN p_now > 0 AND p_3m > 0 THEN (p_now / p_3m) - 1.0 ELSE NULL END AS ret_3m,
+        CASE WHEN p_now > 0 AND p_12m > 0 THEN (p_now / p_12m) - 1.0 ELSE NULL END AS ret_1y,
+        high_52w,
+        low_52w
+      FROM (
+        SELECT
+          MAX(CASE WHEN rn = 1 THEN adj_close END) AS p_now,
+          MAX(CASE WHEN rn = 22 THEN adj_close END) AS p_1m,
+          MAX(CASE WHEN rn = 64 THEN adj_close END) AS p_3m,
+          MAX(CASE WHEN rn = 253 THEN adj_close END) AS p_12m,
+          MAX(CASE WHEN rn <= 252 THEN COALESCE(high, close) END) AS high_52w,
+          MIN(CASE WHEN rn <= 252 THEN COALESCE(low, close) END) AS low_52w
+        FROM (
+          SELECT
+            p.close,
+            p.adj_close,
+            p.high,
+            p.low,
+            ROW_NUMBER() OVER (ORDER BY p.date DESC) AS rn
+          FROM prices p
+          WHERE p.symbol = c.symbol
+            AND p.date >= (lr.calc_date - INTERVAL '390 days')
+            AND p.date <= lr.calc_date
+        ) pw
+      ) pa
+    ) mom ON TRUE
     ORDER BY lr.market_cap DESC NULLS LAST, c.symbol ASC;
   `,
     sql`
@@ -300,6 +334,11 @@ export async function getScreenerData(): Promise<ScreenerPayload> {
       active13dCount: Number(r.active_13d_count ?? 0),
       owners5PctCount: Number(r.owners_5pct_count ?? 0),
       owners5PctTotalPct: toNum(r.owners_5pct_total_pct),
+      ret12m1m: toNum(r.ret_12m_1m),
+      ret3m: toNum(r.ret_3m),
+      ret1y: toNum(r.ret_1y),
+      high52w: toNum(r.high_52w),
+      low52w: toNum(r.low_52w),
     };
   });
 

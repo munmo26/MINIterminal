@@ -2,9 +2,16 @@
 
 import { useMemo, useState } from "react";
 import { fmtCap, fmtDays, fmtNum, fmtPct, fmtPrice } from "@/lib/format";
+import {
+  computeQuantScores,
+  QUANT_PRESETS,
+  type QuantPresetId,
+  type QuantScope,
+  type QuantScoreRow,
+} from "@/lib/quantRanker";
 import type { ScreenerRow } from "@/lib/types";
 
-type ScreenerTab = "VAL" | "PROF" | "LIQ" | "EFF" | "LEV" | "QUAL" | "INS";
+type ScreenerTab = "VAL" | "PROF" | "LIQ" | "EFF" | "LEV" | "QUAL" | "INS" | "QUANT";
 
 type SortKey =
   | "symbol"
@@ -50,7 +57,15 @@ type SortKey =
   | "insiderNet90d"
   | "insiderNetEx10b590d"
   | "active13dCount"
-  | "owners5PctTotalPct";
+  | "owners5PctTotalPct"
+  | "ret12m1m"
+  | "ret3m"
+  | "quantComposite"
+  | "quantValue"
+  | "quantQuality"
+  | "quantMomentum"
+  | "quantOwnership"
+  | "pos52w";
 
 interface Props {
   rows: ScreenerRow[];
@@ -229,6 +244,43 @@ function renderMFlag(isFinancial: boolean, v: number | null) {
   );
 }
 
+function fmtSignedPct1(v: number | null | undefined): string {
+  if (typeof v !== "number" || !Number.isFinite(v)) return "—";
+  const pct = v * 100;
+  return `${pct > 0 ? "+" : ""}${pct.toFixed(1)}%`;
+}
+
+function scoreTone(v: number | null | undefined): string {
+  if (typeof v !== "number" || !Number.isFinite(v)) return "text-slate-600";
+  if (v >= 75) return "text-emerald-400 font-semibold";
+  if (v >= 55) return "text-sky-300";
+  if (v >= 35) return "text-amber-300";
+  return "text-rose-400";
+}
+
+function gradeBadgeCls(grade: QuantScoreRow["grade"]): string {
+  if (grade === "A+") return "border-emerald-500/50 bg-emerald-500/20 text-emerald-300";
+  if (grade === "A") return "border-emerald-500/40 bg-emerald-500/10 text-emerald-300";
+  if (grade === "B") return "border-sky-500/40 bg-sky-500/10 text-sky-300";
+  if (grade === "C") return "border-amber-500/40 bg-amber-500/10 text-amber-300";
+  return "border-rose-500/40 bg-rose-500/10 text-rose-300";
+}
+
+function resolveSortNumber(
+  r: ScreenerRow,
+  q: QuantScoreRow | undefined,
+  key: Exclude<SortKey, "symbol">
+): number | null {
+  if (key === "quantComposite") return q?.composite ?? null;
+  if (key === "quantValue") return q?.value ?? null;
+  if (key === "quantQuality") return q?.quality ?? null;
+  if (key === "quantMomentum") return q?.momentum ?? null;
+  if (key === "quantOwnership") return q?.ownership ?? null;
+  if (key === "pos52w") return q?.pos52w ?? null;
+  const val = r[key];
+  return typeof val === "number" && Number.isFinite(val) ? val : null;
+}
+
 export default function ScreenerPane({
   rows,
   sectors,
@@ -242,6 +294,13 @@ export default function ScreenerPane({
   const [minRoic, setMinRoic] = useState("");
   const [onlyCodeP, setOnlyCodeP] = useState(false);
   const [only13d, setOnly13d] = useState(false);
+  const [quantScope, setQuantScope] = useState<QuantScope>("UNIVERSE");
+  const [quantPreset, setQuantPreset] = useState<QuantPresetId>("BALANCED");
+
+  const quantMap = useMemo(
+    () => computeQuantScores(rows, quantScope, quantPreset),
+    [rows, quantScope, quantPreset]
+  );
   const [sortKey, setSortKey] = useState<SortKey>("marketCap");
   const [sortDir, setSortDir] = useState<"asc" | "desc">("desc");
 
@@ -287,14 +346,14 @@ export default function ScreenerPane({
           ? a.symbol.localeCompare(b.symbol)
           : b.symbol.localeCompare(a.symbol);
       }
-      const av = a[sortKey];
-      const bv = b[sortKey];
+      const av = resolveSortNumber(a, quantMap.get(a.symbol), sortKey);
+      const bv = resolveSortNumber(b, quantMap.get(b.symbol), sortKey);
       if (av === null && bv === null) return a.symbol.localeCompare(b.symbol);
       if (av === null) return 1;
       if (bv === null) return -1;
       return sortDir === "asc" ? av - bv : bv - av;
     });
-  }, [rows, query, sector, maxPe, minRoic, onlyCodeP, only13d, sortKey, sortDir]);
+  }, [rows, query, sector, maxPe, minRoic, onlyCodeP, only13d, sortKey, sortDir, quantMap]);
 
   const arrow = (key: SortKey) =>
     sortKey === key ? (sortDir === "desc" ? "▼" : "▲") : "";
@@ -307,6 +366,7 @@ export default function ScreenerPane({
     { id: "LEV", label: "LEVERAGE & DIV" },
     { id: "QUAL", label: "QUALITY" },
     { id: "INS", label: "INSIDERS & 13D" },
+    { id: "QUANT", label: "QUANT SCORE" },
   ];
 
   return (
@@ -318,12 +378,20 @@ export default function ScreenerPane({
             <button
               key={t.id}
               type="button"
-              onClick={() => setTab(t.id)}
+              onClick={() => {
+                setTab(t.id);
+                if (t.id === "QUANT" && sortKey === "marketCap") {
+                  setSortKey("quantComposite");
+                  setSortDir("desc");
+                }
+              }}
               className={`rounded px-2 py-0.5 font-mono text-[10px] font-semibold transition-colors ${
                 tab === t.id
-                  ? t.id === "INS"
-                    ? "bg-emerald-500/20 text-emerald-300 ring-1 ring-emerald-500/40"
-                    : "bg-sky-500/20 text-sky-300 ring-1 ring-sky-500/40"
+                  ? t.id === "QUANT"
+                    ? "bg-amber-500/20 text-amber-300 ring-1 ring-amber-500/40"
+                    : t.id === "INS"
+                      ? "bg-emerald-500/20 text-emerald-300 ring-1 ring-emerald-500/40"
+                      : "bg-sky-500/20 text-sky-300 ring-1 ring-sky-500/40"
                   : "text-slate-400 hover:bg-[#171D26] hover:text-slate-200"
               }`}
             >
@@ -402,6 +470,58 @@ export default function ScreenerPane({
           {filtered.length}/{rows.length}
         </span>
       </div>
+
+      {tab === "QUANT" && (
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#1E2530] bg-[#0D1118] px-2.5 py-1 font-mono text-[10px]">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="text-[9px] text-slate-500">SCOPE:</span>
+            <div className="flex items-center rounded border border-[#232A34] bg-[#07090C] p-0.5">
+              {(
+                [
+                  { id: "UNIVERSE", label: "S&P 100" },
+                  { id: "SECTOR", label: "SECTOR-NEUTRAL" },
+                ] as { id: QuantScope; label: string }[]
+              ).map((sOpt) => (
+                <button
+                  key={sOpt.id}
+                  type="button"
+                  onClick={() => setQuantScope(sOpt.id)}
+                  className={`rounded px-1.5 py-0.5 ${
+                    quantScope === sOpt.id
+                      ? "bg-sky-600/80 font-semibold text-white"
+                      : "text-slate-400 hover:text-slate-100"
+                  }`}
+                >
+                  {sOpt.label}
+                </button>
+              ))}
+            </div>
+
+            <span className="ml-1 text-[9px] text-slate-500">WEIGHTS:</span>
+            <div className="flex flex-wrap items-center gap-1">
+              {QUANT_PRESETS.map((pr) => (
+                <button
+                  key={pr.id}
+                  type="button"
+                  title={pr.shortWeights}
+                  onClick={() => setQuantPreset(pr.id)}
+                  className={`rounded border px-1.5 py-0.5 ${
+                    quantPreset === pr.id
+                      ? "border-amber-500/60 bg-amber-500/20 font-semibold text-amber-200"
+                      : "border-[#232A34] bg-[#07090C] text-slate-400 hover:text-slate-100"
+                  }`}
+                >
+                  {pr.label}{" "}
+                  <span className="text-[8.5px] opacity-75">({pr.shortWeights})</span>
+                </button>
+              ))}
+            </div>
+          </div>
+          <span className="text-[9px] text-slate-500">
+            0–100 percentile ranks; Financials scored on bank-valid P/E, P/B, ROE, ROA &amp; Equity Ratio
+          </span>
+        </div>
+      )}
 
       {/* Dense Data Grid */}
       <div className="min-h-0 flex-1 overflow-auto">
@@ -498,6 +618,19 @@ export default function ScreenerPane({
                   <th title="Discretionary net insider flow (non-10b5-1 Code P minus non-10b5-1 Code S)" className="cursor-pointer px-2 py-1.5 text-right hover:text-amber-300" onClick={() => toggleSort("insiderNetEx10b590d")}>EX-10b5 NET {arrow("insiderNetEx10b590d")}</th>
                   <th title="Total reported stake across active >=5% Schedule 13D/13G holders (co-filers deduplicated)" className="cursor-pointer px-2 py-1.5 text-right hover:text-amber-300" onClick={() => toggleSort("owners5PctTotalPct")}>5%+ OWN {arrow("owners5PctTotalPct")}</th>
                   <th title="Active SEC Schedule 13D filings (activist / controlling 5%+ holders)" className="cursor-pointer px-2 py-1.5 text-right hover:text-amber-300" onClick={() => toggleSort("active13dCount")}>13D {arrow("active13dCount")}</th>
+                </>
+              )}
+
+              {tab === "QUANT" && (
+                <>
+                  <th title="Composite Multi-Factor Percentile Score (0-100)" className="cursor-pointer px-2 py-1.5 text-right hover:text-amber-300" onClick={() => toggleSort("quantComposite")}>SCORE {arrow("quantComposite")}</th>
+                  <th title="Value Pillar (P/E, P/B; plus EV/EBITDA & FCF Yield for Non-Financials)" className="cursor-pointer px-2 py-1.5 text-right hover:text-amber-300" onClick={() => toggleSort("quantValue")}>VAL {arrow("quantValue")}</th>
+                  <th title="Quality Pillar (ROIC, ROE, Margins, F-Score, Leverage; bank-valid metrics for Financials)" className="cursor-pointer px-2 py-1.5 text-right hover:text-amber-300" onClick={() => toggleSort("quantQuality")}>QUAL {arrow("quantQuality")}</th>
+                  <th title="Momentum Pillar (65% 12M-1M + 35% 3M total-return adj_close)" className="cursor-pointer px-2 py-1.5 text-right hover:text-amber-300" onClick={() => toggleSort("quantMomentum")}>MOM {arrow("quantMomentum")}</th>
+                  <th title="Smart Money Pillar (Form 4 discretionary buys/flows + active 13D)" className="cursor-pointer px-2 py-1.5 text-right hover:text-amber-300" onClick={() => toggleSort("quantOwnership")}>OWN {arrow("quantOwnership")}</th>
+                  <th title="Academic 12M-1M Momentum Return (adj_close, skipping most recent month)" className="cursor-pointer px-2 py-1.5 text-right hover:text-amber-300" onClick={() => toggleSort("ret12m1m")}>12M-1M {arrow("ret12m1m")}</th>
+                  <th title="Trailing 3-Month Total Return (adj_close)" className="cursor-pointer px-2 py-1.5 text-right hover:text-amber-300" onClick={() => toggleSort("ret3m")}>3M {arrow("ret3m")}</th>
+                  <th title="Current Price Position inside Trailing 52-Week Low-High Range" className="cursor-pointer px-2 py-1.5 text-right hover:text-amber-300" onClick={() => toggleSort("pos52w")}>52W POS {arrow("pos52w")}</th>
                 </>
               )}
             </tr>
@@ -670,6 +803,49 @@ export default function ScreenerPane({
                       </td>
                     </>
                   )}
+
+                  {tab === "QUANT" && (() => {
+                    const q = quantMap.get(r.symbol);
+                    return (
+                      <>
+                        <td className="whitespace-nowrap px-2 py-1 text-right">
+                          {q?.composite !== null && q?.composite !== undefined ? (
+                            <span className="inline-flex items-center gap-1.5">
+                              {q.grade && (
+                                <span className={`rounded border px-1 py-0 text-[9px] font-bold ${gradeBadgeCls(q.grade)}`}>
+                                  {q.grade}
+                                </span>
+                              )}
+                              <span className="font-bold text-slate-100">{q.composite.toFixed(1)}</span>
+                            </span>
+                          ) : (
+                            <span className="text-slate-600">—</span>
+                          )}
+                        </td>
+                        <td className={`whitespace-nowrap px-2 py-1 text-right ${scoreTone(q?.value)}`}>
+                          {q?.value !== null && q?.value !== undefined ? q.value.toFixed(0) : "—"}
+                        </td>
+                        <td className={`whitespace-nowrap px-2 py-1 text-right ${scoreTone(q?.quality)}`}>
+                          {q?.quality !== null && q?.quality !== undefined ? q.quality.toFixed(0) : "—"}
+                        </td>
+                        <td className={`whitespace-nowrap px-2 py-1 text-right ${scoreTone(q?.momentum)}`}>
+                          {q?.momentum !== null && q?.momentum !== undefined ? q.momentum.toFixed(0) : "—"}
+                        </td>
+                        <td className={`whitespace-nowrap px-2 py-1 text-right ${scoreTone(q?.ownership)}`}>
+                          {q?.ownership !== null && q?.ownership !== undefined ? q.ownership.toFixed(0) : "—"}
+                        </td>
+                        <td className={`whitespace-nowrap px-2 py-1 text-right ${r.ret12m1m === null ? "text-slate-600" : r.ret12m1m >= 0 ? "text-emerald-400" : "text-rose-400"}`}>
+                          {fmtSignedPct1(r.ret12m1m)}
+                        </td>
+                        <td className={`whitespace-nowrap px-2 py-1 text-right ${r.ret3m === null ? "text-slate-600" : r.ret3m >= 0 ? "text-emerald-400" : "text-rose-400"}`}>
+                          {fmtSignedPct1(r.ret3m)}
+                        </td>
+                        <td className="whitespace-nowrap px-2 py-1 text-right text-slate-300">
+                          {q?.pos52w !== null && q?.pos52w !== undefined ? `${(q.pos52w * 100).toFixed(0)}%` : "—"}
+                        </td>
+                      </>
+                    );
+                  })()}
                 </tr>
               );
             })}

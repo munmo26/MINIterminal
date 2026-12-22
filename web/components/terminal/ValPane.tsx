@@ -2,7 +2,8 @@
 
 import { useMemo, useState } from "react";
 import { fmtCap, fmtNum, fmtPct, fmtPrice } from "@/lib/format";
-import type { FundamentalStatementRow, MacroSnapshot, SymbolBundle } from "@/lib/types";
+import FootballFieldView, { type LiveModelBar } from "@/components/terminal/FootballFieldView";
+import type { FundamentalStatementRow, MacroSnapshot, SymbolBundle, ScreenerRow } from "@/lib/types";
 
 type CfBasis = "FCFF_TTM" | "FCF_TTM" | "FCF_3Y_AVG";
 type TerminalMethod = "GORDON" | "MULTIPLE";
@@ -57,6 +58,7 @@ interface ReverseDcfResult {
 interface Props {
   bundle: SymbolBundle;
   macroSnapshot?: MacroSnapshot;
+  rows?: ScreenerRow[];
 }
 
 function clamp(v: number, lo: number, hi: number): number {
@@ -252,7 +254,7 @@ function solveReverseDcf(params: {
   return { status: "OK", impliedGrowth: (lo + hi) / 2 };
 }
 
-export default function ValPane({ bundle, macroSnapshot }: Props) {
+export default function ValPane({ bundle, macroSnapshot, rows = [] }: Props) {
   const live10y = macroSnapshot?.latest?.DGS10 ?? null;
   const sym = bundle.company.symbol;
   const [overridesBySym, setOverridesBySym] = useState<Record<string, ValUserOverrides>>({});
@@ -462,6 +464,25 @@ export default function ValPane({ bundle, macroSnapshot }: Props) {
     const impliedKe =
       livePb !== null && livePb > 0 && roe !== null ? g + (roe - g) / livePb : null;
 
+    const finLoPx =
+      roe !== null && bvps !== null && bvps > 0 && ke + 0.01 > g + 0.0025
+        ? ((roe - g) / (ke + 0.01 - g)) * bvps
+        : null;
+    const finHiPx =
+      roe !== null && bvps !== null && bvps > 0 && ke - 0.01 > g + 0.0025
+        ? ((roe - g) / (ke - 0.01 - g)) * bvps
+        : null;
+    const finModelBar: LiveModelBar | null =
+      fairPrice !== null && finLoPx !== null && finHiPx !== null && finHiPx > 0
+        ? {
+            label: "Justified P/B (Live)",
+            sublabel: `Ke ${(kePct - 1).toFixed(1)}%–${(kePct + 1).toFixed(1)}%, g ${gPct.toFixed(1)}%`,
+            low: finLoPx,
+            mid: fairPrice,
+            high: finHiPx,
+          }
+        : null;
+
     return (
       <div className="flex h-full flex-col overflow-auto bg-[#0B0E13] p-3">
         <div className="mb-3 rounded border border-amber-500/40 bg-amber-500/10 p-2.5 font-mono text-[11px] text-amber-200">
@@ -572,6 +593,14 @@ export default function ValPane({ bundle, macroSnapshot }: Props) {
             </div>
           </div>
         </div>
+        <FootballFieldView
+          bundle={bundle}
+          rows={rows}
+          livePrice={anchors.livePrice}
+          netDebt={0}
+          shares={anchors.shares}
+          liveModelBar={finModelBar}
+        />
       </div>
     );
   }
@@ -1255,6 +1284,79 @@ export default function ValPane({ bundle, macroSnapshot }: Props) {
               )}
             </div>
           </div>
+
+          {(() => {
+            const dcfBear = runDcfModel({
+                              baseCf,
+                              horizon,
+                              
+              wacc: wacc + 0.01,
+              stage1Growth: stage1Growth - 0.01,
+              fadeGrowth,
+              terminalMethod,
+              terminalGrowth,
+              exitMultiple: Math.max(1, exitMultiple - 2),
+              netDebt: anchors.netDebt,
+              shares: anchors.shares,
+              livePrice: anchors.livePrice,
+            });
+            const dcfBase = runDcfModel({
+                              baseCf,
+                              horizon,
+                              
+              wacc,
+              stage1Growth,
+              fadeGrowth,
+              terminalMethod,
+              terminalGrowth,
+              exitMultiple,
+              netDebt: anchors.netDebt,
+              shares: anchors.shares,
+              livePrice: anchors.livePrice,
+            });
+            const dcfBull = runDcfModel({
+                              baseCf,
+                              horizon,
+                              
+              wacc: Math.max(0.02, wacc - 0.01),
+              stage1Growth: stage1Growth + 0.01,
+              fadeGrowth,
+              terminalMethod,
+              terminalGrowth,
+              exitMultiple: exitMultiple + 2,
+              netDebt: anchors.netDebt,
+              shares: anchors.shares,
+              livePrice: anchors.livePrice,
+            });
+            const liveModelBar: LiveModelBar | null =
+              dcfBase.valid && dcfBase.impliedPrice > 0
+                ? {
+                    label: "Live DCF Model",
+                    sublabel: `WACC ${(wacc * 100).toFixed(1)}% ±1%, g ${(stage1Growth * 100).toFixed(1)}% ±1%`,
+                    low:
+                      dcfBear.valid && dcfBear.impliedPrice > 0
+                        ? dcfBear.impliedPrice
+                        : dcfBase.impliedPrice * 0.85,
+                    mid: dcfBase.impliedPrice,
+                    high:
+                      dcfBull.valid && dcfBull.impliedPrice > 0
+                        ? dcfBull.impliedPrice
+                        : dcfBase.impliedPrice * 1.15,
+                  }
+                : null;
+            return (
+              <div className="mb-3">
+                <FootballFieldView
+                  bundle={bundle}
+                  rows={rows}
+                  livePrice={anchors.livePrice}
+                  netDebt={anchors.netDebt}
+                  shares={anchors.shares}
+                  liveModelBar={liveModelBar}
+                />
+              </div>
+            );
+          })()}
 
           {/* Bottom Row: Projection Schedule + Reverse DCF Benchmark Comparison */}
           <div className="grid grid-cols-1 gap-3 lg:grid-cols-12">

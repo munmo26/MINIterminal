@@ -89,6 +89,12 @@ export interface ScreenerRow {
   active13dCount: number;
   owners5PctCount: number;
   owners5PctTotalPct: number | null;
+  // Price momentum & 52-week trading range (prices.adj_close / high / low)
+  ret12m1m: number | null;
+  ret3m: number | null;
+  ret1y: number | null;
+  high52w: number | null;
+  low52w: number | null;
 }
 
 export interface MacroLatestEntry {

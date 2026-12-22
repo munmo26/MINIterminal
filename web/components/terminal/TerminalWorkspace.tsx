@@ -363,7 +363,7 @@ function TerminalWorkspaceClient({ initialData }: Props) {
     }
 
     if (pane.module === "VAL") {
-      return <ValPane bundle={bundle} macroSnapshot={initialData.macroSnapshot} />;
+      return <ValPane bundle={bundle} macroSnapshot={initialData.macroSnapshot} rows={initialData.rows} />;
     }
 
     if (pane.module === "CF") {
