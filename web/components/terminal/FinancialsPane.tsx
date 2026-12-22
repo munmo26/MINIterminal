@@ -1,6 +1,8 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { Download } from "lucide-react";
+import { downloadCsv, type CsvCell } from "@/lib/csvExport";
 import { fmtCap, fmtPct, fmtPrice } from "@/lib/format";
 import type { FundamentalStatementRow, SymbolBundle } from "@/lib/types";
 
@@ -151,6 +153,46 @@ export default function FinancialsPane({ bundle }: Props) {
     { id: "CF", label: "CASH FLOW" },
   ];
 
+  function handleExportCsv() {
+    if (visibleCols.length === 0) return;
+    const headers = [
+      `Line Item (${displayMode === "VALUES" ? "USD / Shares / EPS" : "YoY Change"})`,
+      ...visibleCols.map((c) => `${c.period} ${c.reportDate}`),
+    ];
+    const rowsOut: CsvCell[][] = [
+      ["SEC Filing Date", ...visibleCols.map((c) => c.filingDate ?? "")],
+    ];
+    for (const spec of lines) {
+      const rowCells: CsvCell[] = [spec.label];
+      for (const col of visibleCols) {
+        const colId = `${col.reportDate}-${col.period}`;
+        const val = getLineValue(col, spec, isFin);
+        if (displayMode === "VALUES") {
+          rowCells.push(val);
+        } else {
+          const prev = priorMap.get(colId) ?? null;
+          const prevVal = prev ? getLineValue(prev, spec, isFin) : null;
+          let yoy: number | null = null;
+          if (val !== null && prevVal !== null) {
+            if (spec.absForYoy) {
+              const pAbs = Math.abs(prevVal);
+              if (pAbs > 0) yoy = (Math.abs(val) - pAbs) / pAbs;
+            } else if (prevVal > 0) {
+              yoy = (val - prevVal) / prevVal;
+            }
+          }
+          rowCells.push(yoy !== null ? Number(yoy.toFixed(6)) : null);
+        }
+      }
+      rowsOut.push(rowCells);
+    }
+    downloadCsv(
+      `${bundle.company.symbol}_${stmt}_${periodMode.toLowerCase()}_${displayMode.toLowerCase()}.csv`,
+      headers,
+      rowsOut
+    );
+  }
+
   return (
     <div className="flex h-full flex-col">
       {/* Toolbar */}
@@ -232,6 +274,17 @@ export default function FinancialsPane({ bundle }: Props) {
               {showAllCols ? "12P" : `ALL (${modeRows.length})`}
             </button>
           )}
+
+          <button
+            type="button"
+            disabled={visibleCols.length === 0}
+            onClick={handleExportCsv}
+            title={`Export ${bundle.company.symbol} ${stmt} (${periodMode}, ${displayMode}) to CSV`}
+            className="inline-flex items-center gap-1 rounded border border-[#263040] bg-[#07090C] px-1.5 py-0.5 text-slate-300 hover:border-amber-500/60 hover:text-amber-300 disabled:opacity-40"
+          >
+            <Download className="h-3 w-3" />
+            CSV
+          </button>
         </div>
       </div>
 

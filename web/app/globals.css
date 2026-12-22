@@ -52,3 +52,24 @@ html[data-font-size="lg"] table {
 *::-webkit-scrollbar-thumb:hover {
   background-color: #f59e0b;
 }
+
+@page {
+  size: letter portrait;
+  margin: 0.4in;
+}
+
+@media print {
+  html,
+  body {
+    background: #ffffff !important;
+    color: #0f172a !important;
+    height: auto !important;
+    overflow: visible !important;
+    font-size: 13px !important;
+  }
+
+  * {
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+}

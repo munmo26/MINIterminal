@@ -13,6 +13,7 @@ import GptrPane from "@/components/terminal/GptrPane";
 import FinancialsPane from "@/components/terminal/FinancialsPane";
 import FontSettingsModal from "@/components/terminal/FontSettingsModal";
 import GuideModal from "@/components/terminal/GuideModal";
+import TearSheetModal from "@/components/terminal/TearSheetModal";
 import MetricsPane from "@/components/terminal/MetricsPane";
 import PaneFrame from "@/components/terminal/PaneFrame";
 import PeerPane from "@/components/terminal/PeerPane";
@@ -72,6 +73,7 @@ function TerminalWorkspaceClient({ initialData }: Props) {
   );
   const [fontModalOpen, setFontModalOpen] = useState(false);
   const [guideModalOpen, setGuideModalOpen] = useState(false);
+  const [tearSheetOpen, setTearSheetOpen] = useState(false);
 
   const [bundles, setBundles] = useState<Record<string, SymbolBundle>>({});
   const [bundleErrors, setBundleErrors] = useState<Record<string, string>>({});
@@ -440,7 +442,7 @@ function TerminalWorkspaceClient({ initialData }: Props) {
   const layout4QBot = getOrderedGroupLayout(panelLayouts["4Q-bot"], ["4q-p3", "4q-p4"]);
 
   return (
-    <div className="flex h-screen w-screen flex-col overflow-hidden bg-[#090B0E]">
+    <div className="flex h-screen w-screen flex-col overflow-hidden bg-[#090B0E] print:block print:h-auto print:w-auto print:overflow-visible print:bg-white">
       <CommandBar
         activeSymbol={activeSymbol}
         activeRow={rowBySymbol.get(activeSymbol)}
@@ -464,9 +466,13 @@ function TerminalWorkspaceClient({ initialData }: Props) {
         onCommand={handleCommand}
         onOpenFontSettings={() => setFontModalOpen(true)}
         onOpenGuide={() => setGuideModalOpen(true)}
+        onOpenTearSheet={() => {
+          requestSymbols([activeSymbol]);
+          setTearSheetOpen(true);
+        }}
       />
 
-      <main className="min-h-0 flex-1 p-1" key={workspaceResetVersion}>
+      <main className="min-h-0 flex-1 p-1 print:hidden" key={workspaceResetVersion}>
         {maximizedPaneId ? (
           <div className="h-full w-full">{renderPane(maximizedPaneId)}</div>
         ) : layout === "1" ? (
@@ -562,6 +568,19 @@ function TerminalWorkspaceClient({ initialData }: Props) {
         open={guideModalOpen}
         onClose={() => setGuideModalOpen(false)}
       />
+
+      {tearSheetOpen && (
+        <TearSheetModal
+          symbol={activeSymbol}
+          row={rowBySymbol.get(activeSymbol) ?? null}
+          allRows={initialData.rows}
+          bundle={bundles[activeSymbol] ?? null}
+          loading={!bundles[activeSymbol] && !bundleErrors[activeSymbol]}
+          error={bundleErrors[activeSymbol] ?? null}
+          latestCalcDate={initialData.latestCalcDate}
+          onClose={() => setTearSheetOpen(false)}
+        />
+      )}
     </div>
   );
 }

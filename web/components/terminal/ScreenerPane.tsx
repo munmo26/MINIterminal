@@ -1,6 +1,8 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { Download } from "lucide-react";
+import { downloadCsv, type CsvCell } from "@/lib/csvExport";
 import { fmtCap, fmtDays, fmtNum, fmtPct, fmtPrice } from "@/lib/format";
 import {
   computeQuantScores,
@@ -355,6 +357,158 @@ export default function ScreenerPane({
     });
   }, [rows, query, sector, maxPe, minRoic, onlyCodeP, only13d, sortKey, sortDir, quantMap]);
 
+  function handleExportCsv() {
+    const baseHeaders = [
+      "Symbol",
+      "Company",
+      "Sector",
+      "IsFinancial",
+      "CalcDate",
+      "SourceReportDate",
+      "Basis",
+      "Price",
+      "MarketCap_USD",
+    ];
+    const baseRow = (r: ScreenerRow): CsvCell[] => [
+      r.symbol,
+      r.companyName,
+      r.sector,
+      r.isFinancial,
+      r.calcDate,
+      r.sourceReportDate,
+      r.basis,
+      r.price,
+      r.marketCap,
+    ];
+
+    let tabHeaders: string[] = [];
+    let tabRow: (r: ScreenerRow) => CsvCell[] = () => [];
+
+    if (tab === "VAL") {
+      tabHeaders = ["PE", "PB", "EV_EBITDA", "EV_EBIT", "EV_Revenue", "P_FCF", "FCF_Yield", "InsiderNet90d_USD"];
+      tabRow = (r) => [
+        r.peRatio,
+        r.pbRatio,
+        r.isFinancial ? null : r.evEbitda,
+        r.isFinancial ? null : r.evEbit,
+        r.isFinancial ? null : r.evRevenue,
+        r.isFinancial ? null : r.pFcf,
+        r.isFinancial ? null : r.fcfYield,
+        r.insiderNet90d,
+      ];
+    } else if (tab === "PROF") {
+      tabHeaders = ["GrossMargin", "OperatingMargin", "NetProfitMargin", "ROA", "ROE_Avg", "ROIC", "ROCE"];
+      tabRow = (r) => [
+        r.isFinancial ? null : r.grossMargin,
+        r.isFinancial ? null : r.operatingMargin,
+        r.netProfitMargin,
+        r.roa,
+        r.roeAvg,
+        r.isFinancial ? null : r.roic,
+        r.isFinancial ? null : r.roce,
+      ];
+    } else if (tab === "LIQ") {
+      tabHeaders = ["CurrentRatio", "QuickRatio", "CashRatio", "OCF_Ratio", "InterestCoverage"];
+      tabRow = (r) => [
+        r.isFinancial ? null : r.currentRatio,
+        r.isFinancial ? null : r.quickRatio,
+        r.isFinancial ? null : r.cashRatio,
+        r.isFinancial ? null : r.ocfRatio,
+        r.isFinancial ? null : r.interestCoverage,
+      ];
+    } else if (tab === "EFF") {
+      tabHeaders = ["AssetTurnover", "DSO_Days", "DOH_Days", "FixedAssetTurnover", "CapexToOCF"];
+      tabRow = (r) => [
+        r.assetTurnover,
+        r.isFinancial ? null : r.dso,
+        r.isFinancial ? null : r.doh,
+        r.fixedAssetTurnover,
+        r.isFinancial ? null : r.capexToOcf,
+      ];
+    } else if (tab === "LEV") {
+      tabHeaders = ["DebtToEquity", "DebtToAssets", "DebtToCapital", "FinancialLeverage", "DividendPayoutRatio", "SustainableGrowthRate"];
+      tabRow = (r) => [
+        r.debtToEquity,
+        r.debtToAssets,
+        r.debtToCapital,
+        r.financialLeverage,
+        r.dividendPayoutRatio,
+        r.sustainableGrowthRate,
+      ];
+    } else if (tab === "QUAL") {
+      tabHeaders = ["Piotroski_FScore", "Altman_ZScore", "Beneish_MScore", "ROIC", "FCF_Yield"];
+      tabRow = (r) => [
+        r.isFinancial ? null : r.piotroskiFScore,
+        r.isFinancial ? null : r.altmanZScore,
+        r.isFinancial ? null : r.beneishMScore,
+        r.isFinancial ? null : r.roic,
+        r.isFinancial ? null : r.fcfYield,
+      ];
+    } else if (tab === "INS") {
+      tabHeaders = [
+        "InsiderBuyers90d",
+        "InsiderBuy90d_USD",
+        "InsiderDiscSell90d_USD",
+        "InsiderPlanSell90d_USD",
+        "InsiderNet90d_USD",
+        "InsiderNetEx10b590d_USD",
+        "Owners5PctCount",
+        "Owners5PctTotal_Pct",
+        "Active13DCount",
+      ];
+      tabRow = (r) => [
+        r.insiderBuyers90d,
+        r.insiderBuy90d,
+        r.insiderDiscSell90d,
+        r.insiderPlanSell90d,
+        r.insiderNet90d,
+        r.insiderNetEx10b590d,
+        r.owners5PctCount,
+        r.owners5PctTotalPct,
+        r.active13dCount,
+      ];
+    } else {
+      tabHeaders = [
+        "QuantScope",
+        "QuantPreset",
+        "QuantRank",
+        "QuantGrade",
+        "QuantComposite",
+        "QuantValue",
+        "QuantQuality",
+        "QuantMomentum",
+        "QuantOwnership",
+        "Ret_12M_1M",
+        "Ret_3M",
+        "Pos_52W",
+      ];
+      tabRow = (r) => {
+        const q = quantMap.get(r.symbol);
+        return [
+          quantScope,
+          quantPreset,
+          q?.rank ?? null,
+          q?.grade ?? null,
+          q?.composite !== null && q?.composite !== undefined ? Number(q.composite.toFixed(2)) : null,
+          q?.value !== null && q?.value !== undefined ? Number(q.value.toFixed(2)) : null,
+          q?.quality !== null && q?.quality !== undefined ? Number(q.quality.toFixed(2)) : null,
+          q?.momentum !== null && q?.momentum !== undefined ? Number(q.momentum.toFixed(2)) : null,
+          q?.ownership !== null && q?.ownership !== undefined ? Number(q.ownership.toFixed(2)) : null,
+          r.ret12m1m,
+          r.ret3m,
+          q?.pos52w ?? null,
+        ];
+      };
+    }
+
+    const asOf = filtered[0]?.calcDate ?? rows[0]?.calcDate ?? new Date().toISOString().slice(0, 10);
+    downloadCsv(
+      `sp100_screener_${tab.toLowerCase()}_${asOf}.csv`,
+      [...baseHeaders, ...tabHeaders],
+      filtered.map((r) => [...baseRow(r), ...tabRow(r)])
+    );
+  }
+
   const arrow = (key: SortKey) =>
     sortKey === key ? (sortDir === "desc" ? "▼" : "▲") : "";
 
@@ -466,9 +620,20 @@ export default function ScreenerPane({
           13D ({count13d})
         </button>
 
-        <span className="ml-auto font-mono text-[10px] text-slate-400">
-          {filtered.length}/{rows.length}
-        </span>
+        <div className="ml-auto flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={handleExportCsv}
+            title={`Export ${filtered.length} filtered rows (${tab} tab) to CSV`}
+            className="inline-flex h-6 items-center gap-1 rounded border border-[#263040] bg-[#07090C] px-2 font-mono text-[10px] font-semibold text-slate-300 hover:border-amber-500/60 hover:text-amber-300"
+          >
+            <Download className="h-3 w-3" />
+            CSV
+          </button>
+          <span className="font-mono text-[10px] text-slate-400 tabular-nums">
+            {filtered.length}/{rows.length}
+          </span>
+        </div>
       </div>
 
       {tab === "QUANT" && (

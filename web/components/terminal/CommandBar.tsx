@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { BookOpen, Columns2, Grid2x2, Rows2, Square, Terminal, Type } from "lucide-react";
+import { BookOpen, Columns2, Grid2x2, Rows2, Square, Terminal, Type, FileText } from "lucide-react";
 import { fmtCap, fmtNum, fmtPct, fmtPrice } from "@/lib/format";
 import type { LayoutMode, ModuleId, ScreenerRow } from "@/lib/types";
 
@@ -17,6 +17,7 @@ interface Props {
   onCommand: (symbol: string | null, mod: ModuleId | null) => void;
   onOpenFontSettings: () => void;
   onOpenGuide: () => void;
+  onOpenTearSheet: () => void;
 }
 
 export default function CommandBar({
@@ -29,6 +30,7 @@ export default function CommandBar({
   onCommand,
   onOpenFontSettings,
   onOpenGuide,
+  onOpenTearSheet,
 }: Props) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [cmd, setCmd] = useState("");
@@ -92,7 +94,7 @@ export default function CommandBar({
   ];
 
   return (
-    <header className="flex h-11 shrink-0 items-center justify-between gap-3 border-b border-[#232A34] bg-[#0D1015] px-3 text-xs">
+    <header className="print:hidden flex h-11 shrink-0 items-center justify-between gap-3 border-b border-[#232A34] bg-[#0D1015] px-3 text-xs">
       {/* Brand + Command Input */}
       <div className="flex min-w-0 flex-1 items-center gap-3">
         <div className="flex shrink-0 items-center gap-1.5 font-mono font-bold tracking-wider text-amber-400">
@@ -163,6 +165,15 @@ export default function CommandBar({
           <span className="hidden sm:inline">FONTS</span>
         </button>
 
+        <button
+          type="button"
+          onClick={onOpenTearSheet}
+          title={`Open One-Page Printable Research Tear Sheet for ${activeSymbol}`}
+          className="inline-flex items-center gap-1 rounded border border-amber-500/40 bg-amber-500/10 px-2 py-0.5 font-mono text-[10px] font-semibold text-amber-300 hover:bg-amber-500/20"
+        >
+          <FileText className="h-3 w-3" />
+          TEAR SHEET
+        </button>
         <button
           type="button"
           title="Terminal Features & User Guide"
