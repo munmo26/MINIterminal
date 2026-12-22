@@ -1,5 +1,11 @@
 # S&P 100 Fundamentals & Quantitative Research Terminal
 
+<!-- HERO_START -->
+[![Live Terminal](https://img.shields.io/badge/Live%20Demo-Vercel-000000?style=flat&logo=vercel)](https://stock-fundamentals-sigma.vercel.app) [![CI Quality & Unit Tests](https://github.com/munmo26/stock-fundamentals/actions/workflows/ci_tests.yml/badge.svg)](https://github.com/munmo26/stock-fundamentals/actions/workflows/ci_tests.yml) [![Data Pipeline](https://github.com/munmo26/stock-fundamentals/actions/workflows/update_pipeline.yml/badge.svg)](https://github.com/munmo26/stock-fundamentals/actions/workflows/update_pipeline.yml) ![Next.js 16.5](https://img.shields.io/badge/Next.js-16.5-black?style=flat&logo=next.js) ![Python 3.14](https://img.shields.io/badge/Python-3.14-3776AB?style=flat&logo=python&logoColor=white) ![Neon PostgreSQL](https://img.shields.io/badge/Neon-PostgreSQL-00E599?style=flat&logo=postgresql&logoColor=white)
+
+**Live Terminal:** [stock-fundamentals-sigma.vercel.app](https://stock-fundamentals-sigma.vercel.app)
+<!-- HERO_END -->
+
 A full-stack, strictly **Point-in-Time (PIT)** equity research terminal for the **S&P 100** universe. Built with a Python 3.14 ETL pipeline backed by **Neon PostgreSQL**, a **Next.js 16.5 (Turbopack / React 19 / TypeScript)** multi-pane terminal frontend on **Vercel**, automated nightly/weekly **GitHub Actions** synchronization with instant cache revalidation, and an automated **pytest + TypeScript/ESLint CI** suite.
 
 ---
