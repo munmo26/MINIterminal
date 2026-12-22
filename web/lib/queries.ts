@@ -546,7 +546,7 @@ export async function getSymbolBundle(rawSymbol: string): Promise<SymbolBundle |
   ]);
 
   const dailySeries: DailySeriesPoint[] = dailyRaw.map((r) => ({
-    date: String(r.date_str),
+    date: String(r.date),
     open: toNum(r.open),
     high: toNum(r.high),
     low: toNum(r.low),
@@ -813,7 +813,7 @@ export async function getBenchmarkSeries(symbol = "SPY"): Promise<BenchmarkPaylo
     const adjClose = toNum(r.adj_close) ?? close;
     if (r.date_str && close !== null && adjClose !== null) {
       points.push({
-        date: String(r.date),
+        date: String(r.date_str),
         close,
         adjClose,
       });
